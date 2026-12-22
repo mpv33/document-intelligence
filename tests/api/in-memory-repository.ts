@@ -1,0 +1,57 @@
+import type { DocumentRecord, NormalizedDocument, ProcessingStatus } from 'shared-types';
+import type { DocumentRepository } from '../../apps/api/src/documents/document.repository';
+
+/** Test double for the MongoDB store, with the same contract. */
+export class InMemoryDocumentRepository implements DocumentRepository {
+  readonly records = new Map<string, DocumentRecord>();
+
+  async create(record: DocumentRecord): Promise<DocumentRecord> {
+    this.records.set(record.id, { ...record });
+    return { ...record };
+  }
+
+  async list(): Promise<DocumentRecord[]> {
+    return [...this.records.values()]
+      .map(({ result: _result, ...summary }) => summary)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async get(id: string): Promise<DocumentRecord | undefined> {
+    const record = this.records.get(id);
+    return record ? { ...record } : undefined;
+  }
+
+  async findByChecksum(checksum: string): Promise<DocumentRecord | undefined> {
+    for (const record of this.records.values()) {
+      if (record.checksum === checksum || record.result?.source.checksum === checksum) {
+        const { result: _result, ...summary } = record;
+        return summary;
+      }
+    }
+    return undefined;
+  }
+
+  async updateStatus(id: string, status: ProcessingStatus): Promise<void> {
+    const record = this.records.get(id);
+    if (record) {
+      this.records.set(id, { ...record, status, updatedAt: new Date().toISOString() });
+    }
+  }
+
+  async saveResult(id: string, result: NormalizedDocument): Promise<void> {
+    const record = this.records.get(id);
+    if (record) {
+      this.records.set(id, {
+        ...record,
+        status: result.status,
+        mimeType: result.source.mimeType,
+        result,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    return this.records.delete(id);
+  }
+}
