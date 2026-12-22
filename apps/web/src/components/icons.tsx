@@ -89,26 +89,6 @@ export const ChevronRightIcon = (props: IconProps) => (
   </Icon>
 );
 
-export const ClockIcon = (props: IconProps) => (
-  <Icon {...props}>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="M12 7.5V12l3 2" />
-  </Icon>
-);
-
-export const HashIcon = (props: IconProps) => (
-  <Icon {...props}>
-    <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />
-  </Icon>
-);
-
-export const CircleDotIcon = (props: IconProps) => (
-  <Icon {...props}>
-    <circle cx="12" cy="12" r="8.5" />
-    <circle cx="12" cy="12" r="2.5" />
-  </Icon>
-);
-
 export const AlertIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M12 9v4M12 17h.01" />

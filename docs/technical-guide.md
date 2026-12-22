@@ -4,7 +4,7 @@
 
 ```text
 Browser (apps/web · React + Vite + Tailwind :5173)
-   │  /api/v1/* (Vite proxy)
+   │  /api/v1/* (VITE_API_URL; CORS '*')
    ▼
 Express 5 API (apps/api :3001)
    ├── routes    src/documents/documents.routes.ts   multer memory upload, 25 MB limit
@@ -79,10 +79,10 @@ Base URL `http://localhost:3001/api/v1`. Responses are `{ success: true, data }`
 | `DELETE` | `/documents/:id` | 200 | Delete record, result and original |
 
 ```bash
-curl -F "file=@invoice.pdf" http://localhost:3001/api/v1/documents
-curl http://localhost:3001/api/v1/documents/<id>
-curl http://localhost:3001/api/v1/documents/<id>/result
-curl http://localhost:3001/api/v1/documents/<id>/verify
+API=http://localhost:3001/api/v1
+curl -F file=@invoice.pdf $API/documents
+curl $API/documents/<id>/result
+curl $API/documents/<id>/verify
 ```
 
 Accepted: PDF, DOCX, PNG, JPEG, WebP, TIFF, GIF. Unsupported files are accepted at upload and marked `failed` with `UNSUPPORTED_FILE_TYPE`.
@@ -103,11 +103,11 @@ Engine codes (in `result.errors` / `result.warnings`): fatal `EMPTY_FILE`, `FILE
 
 | Command | Does |
 |---|---|
-| `npm run setup` | Install deps, build packages |
-| `npm run dev` | Build packages, run API (:3001) and Web (:5173) |
-| `npm run dev -w api` / `-w web` | Run one side only |
-| `npm test` | Build packages, run Vitest (39 tests) |
-| `npm run build` | Build packages, API, Web |
+| `npm run setup` | Install and build packages |
+| `npm run dev` | Run API (:3001) and web (:5173) |
+| `npm run dev:api` / `dev:web` | Run one side only |
+| `npm test` | Run all tests |
+| `npm run build` | Build packages, API, web |
 
 | Test file | Covers |
 |---|---|

@@ -21,13 +21,12 @@ Milestone 1 implements the Document Core: a TypeScript document engine plus an E
 
 ## Quick start
 
-1. Copy `apps/api/.env.example` to `apps/api/.env` and set `MONGO_URI` (or `DATABASE_URL`) to your MongoDB Atlas connection string.
-2. Run:
-
 ```bash
-npm run setup   # install and build packages
-npm run dev     # start API + web together
+npm run setup   # install + build
+npm run dev     # API + web
 ```
+
+Copy `apps/api/.env.example` to `apps/api/.env` and set `MONGO_URI`.
 
 - Web: http://localhost:5173
 - API: http://localhost:3001/api/v1/health
@@ -36,10 +35,11 @@ npm run dev     # start API + web together
 
 | Command | What it does |
 |---|---|
-| `npm run setup` | Install dependencies and build packages |
-| `npm run dev` | Start API and web app with reload |
-| `npm test` | Run engine, unit, and API tests |
-| `npm run build` | Production build of everything |
+| `npm run setup` | Install and build packages |
+| `npm run dev` | Start API and web |
+| `npm run dev:api` / `dev:web` | Start one side only |
+| `npm test` | Run all tests |
+| `npm run build` | Production build |
 | `npm start` | Run the built API |
 
 ## API

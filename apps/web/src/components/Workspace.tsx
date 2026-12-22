@@ -364,7 +364,7 @@ function DocumentPage({
     }
   }
 
-  const fileUrl = `${window.location.origin}${originalFileUrl(document.id)}`;
+  const fileUrl = new URL(originalFileUrl(document.id), window.location.href).href;
   const counts: Partial<Record<Tab, number>> = result
     ? { pages: result.pages.length, tables: result.tables.length, evidence: result.evidence.length }
     : {};

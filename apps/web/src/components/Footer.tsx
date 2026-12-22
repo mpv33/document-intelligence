@@ -1,3 +1,4 @@
+import { apiPath } from '../api';
 import type { HealthState } from '../lib/useApiHealth';
 import { ApiStatus } from './Header';
 import { LogoMark } from './icons';
@@ -15,8 +16,8 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
     title: 'Developers',
     links: [
       { label: 'REST API', href: '#developers' },
-      { label: 'Health check', href: '/api/v1/health', external: true },
-      { label: 'Documents endpoint', href: '/api/v1/documents', external: true },
+      { label: 'Health check', href: apiPath('/health'), external: true },
+      { label: 'Documents endpoint', href: apiPath('/documents'), external: true },
     ],
   },
 ];

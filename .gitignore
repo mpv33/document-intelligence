@@ -6,7 +6,6 @@ coverage
 .env.local
 *.db
 *.db-journal
-data
 uploads
 *.log
 .DS_Store

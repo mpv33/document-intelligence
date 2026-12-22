@@ -1,13 +1,15 @@
+import { apiConfig } from './config';
+
 /**
  * Minimal structured logger. Writes one JSON object per line.
- * Level is read from LOG_LEVEL (debug | info | warn | error | silent).
+ * Level defaults to `apiConfig.logLevel` (debug | info | warn | error | silent).
  */
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 100 } as const;
 type Level = keyof typeof LEVELS;
 type LogFields = Record<string, unknown>;
 
 function threshold(): number {
-  const configured = (process.env.LOG_LEVEL ?? 'info').toLowerCase();
+  const configured = (process.env.LOG_LEVEL ?? apiConfig.logLevel).toLowerCase();
   return configured in LEVELS ? LEVELS[configured as Level] : LEVELS.info;
 }
 
