@@ -91,6 +91,11 @@ export class DocumentsService {
       sizeBytes: file.size,
     });
 
+    if (process.env.VERCEL) {
+      await this.process(id, file);
+      return (await this.store.get(id)) ?? record;
+    }
+
     this.process(id, file).catch((error: unknown) => {
       logger.error('document_processing_crashed', { documentId: id, error });
     });
