@@ -7,12 +7,14 @@ export class MongoAccountRepository implements AccountStore {
   private readonly orgs: Collection<Organization>;
   private readonly memberships: Collection<OrgMembership>;
   private readonly invites: Collection<OrgInvite>;
+  private readonly revokedSessions: Collection<{ jti: string; expiresAt: Date }>;
 
   constructor(db: Db) {
     this.users = db.collection<StoredUser>('users');
     this.orgs = db.collection<Organization>('organizations');
     this.memberships = db.collection<OrgMembership>('org_memberships');
     this.invites = db.collection<OrgInvite>('org_invites');
+    this.revokedSessions = db.collection<{ jti: string; expiresAt: Date }>('revoked_sessions');
   }
 
   async ensureIndexes(): Promise<void> {
@@ -26,6 +28,8 @@ export class MongoAccountRepository implements AccountStore {
       this.invites.createIndex({ id: 1 }, { unique: true }),
       this.invites.createIndex({ token: 1 }, { unique: true }),
       this.invites.createIndex({ orgId: 1 }),
+      this.revokedSessions.createIndex({ jti: 1 }, { unique: true }),
+      this.revokedSessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     ]);
   }
 
@@ -99,5 +103,14 @@ export class MongoAccountRepository implements AccountStore {
 
   async markInviteAccepted(id: string, acceptedAt: string): Promise<void> {
     await this.invites.updateOne({ id }, { $set: { acceptedAt } });
+  }
+
+  async revokeSession(jti: string, expiresAt: Date): Promise<void> {
+    await this.revokedSessions.updateOne({ jti }, { $set: { jti, expiresAt } }, { upsert: true });
+  }
+
+  async isSessionRevoked(jti: string): Promise<boolean> {
+    const found = await this.revokedSessions.findOne({ jti, expiresAt: { $gt: new Date() } }, { projection: { _id: 1 } });
+    return found !== null;
   }
 }

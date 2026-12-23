@@ -154,6 +154,67 @@ describe('Accounts, tenancy, and platform super admin', () => {
     expect(overview.body.data.recentDocuments[0]?.uploadedByName).toBeDefined();
   });
 
+  it('sets a hardened session cookie with an explicit lifetime', async () => {
+    const res = await fetch(`${baseUrl}/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'cookie@flags.test', password: 'correct-horse-1', name: 'cookie', orgName: 'Flags' }),
+    });
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('di_session=');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Strict');
+    expect(setCookie).toContain(`Max-Age=${60 * 60 * 24 * 7}`);
+  });
+
+  it('revokes the session token on logout so a kept copy stops working', async () => {
+    const user = await signup('logout@revoke.test', 'Revoke');
+    const before = await request<{ authenticated: boolean }>('GET', '/auth/me', { cookie: user.cookie });
+    expect(before.body.data.authenticated).toBe(true);
+
+    await request('POST', '/auth/logout', { cookie: user.cookie });
+
+    const after = await request<{ authenticated: boolean }>('GET', '/auth/me', { cookie: user.cookie });
+    expect(after.body.data.authenticated).toBe(false);
+    const docs = await request('GET', '/documents', { cookie: user.cookie });
+    expect(docs.status).toBe(401);
+  });
+
+  it('revokes the super admin session on logout', async () => {
+    const login = await request('POST', '/auth/admin/login', { json: { key: ADMIN_KEY } });
+    const cookie = login.cookie!;
+    await request('POST', '/auth/logout', { cookie });
+    const overview = await request('GET', '/admin/overview', { cookie });
+    expect(overview.status).toBe(401);
+  });
+
+  it('rejects cookie-authenticated writes from another site (CSRF)', async () => {
+    const user = await signup('csrf@victim.test', 'Victim');
+    const res = await fetch(`${baseUrl}/developer/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: user.cookie, Origin: 'https://evil.example' },
+      body: JSON.stringify({ name: 'stolen', scopes: ['read'] }),
+    });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as Envelope<unknown>).error?.code).toBe('CSRF_ORIGIN_REJECTED');
+
+    const sameOrigin = await fetch(`${baseUrl}/developer/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: user.cookie, Origin: new URL(baseUrl).origin },
+      body: JSON.stringify({ name: 'mine', scopes: ['read'] }),
+    });
+    expect(sameOrigin.status).toBe(201);
+  });
+
+  it('rejects sign-in posted from another site', async () => {
+    const res = await fetch(`${baseUrl}/auth/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      body: JSON.stringify({ key: ADMIN_KEY }),
+    });
+    expect(res.status).toBe(403);
+  });
+
   it('does not let a regular user reach the platform overview', async () => {
     const eve = await signup('eve@acme2.test', 'Acme Two');
     const res = await request('GET', '/admin/overview', { cookie: eve.cookie });

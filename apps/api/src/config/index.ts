@@ -15,6 +15,12 @@ export const apiConfig = {
   /** Allowed browser origins for CORS ('*' allows all for now; restrict in production). */
   corsOrigin: '*',
 
+  /**
+   * Web app origins allowed to make cookie-authenticated writes (CSRF check). The API's own origin is
+   * always allowed, so a same-domain deploy needs nothing here. Add your web origin if it is hosted separately.
+   */
+  trustedWebOrigins: ['http://localhost:5173', 'http://127.0.0.1:5173'] as string[],
+
   /** Maximum upload size in bytes (5 MB). */
   maxSizeBytes: DEFAULT_ENGINE_CONFIG.maxSizeBytes,
 

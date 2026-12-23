@@ -1,10 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { ApiKeyScope, OrgRole } from 'shared-types';
+import { apiConfig } from '../config';
 import { HttpError } from '../core/http-error';
 import { logger } from '../core/logger';
 import type { AccountService } from '../modules/accounts/account.service';
-import { parseCookies, SESSION_COOKIE_NAME } from '../modules/accounts/auth.crypto';
+import { parseCookies, readSessionToken, SESSION_COOKIE_NAME } from '../modules/accounts/auth.crypto';
 import type { ApiKeyService } from '../modules/developer/api-key.service';
 import type { FixedWindowRateLimiter } from './rate-limiter';
 
@@ -41,6 +42,9 @@ const PUBLIC_PATHS = new Set([
 /** Public credential endpoints are still rate limited per client IP to slow down guessing. */
 const CREDENTIAL_PATHS = new Set(['/auth/signup', '/auth/login', '/auth/admin/login']);
 
+/** Endpoints that set or clear the session cookie. */
+const COOKIE_ISSUING_PATHS = new Set([...CREDENTIAL_PATHS, '/auth/logout']);
+
 export interface PlatformAuthOptions {
   keys: ApiKeyService;
   accounts?: AccountService;
@@ -71,13 +75,39 @@ function readAdminCandidate(req: Request): string | undefined {
   return readBearer(req);
 }
 
-/** User session JWT from `di_session` cookie or a non-`dik_` Bearer token. */
-function readSessionJwt(req: Request): string | undefined {
-  const cookies = parseCookies(req.headers.cookie);
-  if (cookies[SESSION_COOKIE_NAME]) return cookies[SESSION_COOKIE_NAME];
-  const bearer = readBearer(req);
-  if (bearer && !bearer.startsWith('dik_')) return bearer;
-  return undefined;
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** Origin of the browser page that sent the request, from `Origin` or else `Referer`. */
+function requestOrigin(req: Request): string | undefined {
+  const origin = req.get('origin');
+  if (origin && origin !== 'null') return origin;
+  const referer = req.get('referer');
+  if (!referer) return origin ?? undefined;
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return 'invalid';
+  }
+}
+
+/**
+ * CSRF check for cookie-based sessions. Browsers attach `di_session` automatically, so a state-changing request
+ * that relies on it (or that sets it: sign-in, sign-up, logout) must come from this API's own origin or a
+ * trusted web origin. Requests with no Origin/Referer are non-browser clients and cannot ride a victim's cookie.
+ */
+function failsCsrfCheck(req: Request): boolean {
+  if (SAFE_METHODS.has(req.method)) return false;
+  const usesCookie = Boolean(parseCookies(req.headers.cookie)[SESSION_COOKIE_NAME]);
+  if (!usesCookie && !COOKIE_ISSUING_PATHS.has(req.path)) return false;
+  const origin = requestOrigin(req);
+  if (origin === undefined) return false;
+  const host = req.get('host');
+  try {
+    if (host && new URL(origin).host === host) return false;
+  } catch {
+    return true;
+  }
+  return !apiConfig.trustedWebOrigins.includes(origin);
 }
 
 function matchesAdminToken(candidate: string | undefined, expected: string): boolean {
@@ -104,6 +134,11 @@ function requiredScope(req: Request): ApiKeyScope {
  */
 export function createPlatformAuth(options: PlatformAuthOptions) {
   return async (req: Request, res: Response, next: NextFunction) => {
+    if (failsCsrfCheck(req)) {
+      logger.warn('csrf_origin_rejected', { path: req.path, origin: req.get('origin') ?? req.get('referer') });
+      return next(new HttpError(403, 'CSRF_ORIGIN_REJECTED', 'This request came from a site that is not allowed to use your session.'));
+    }
+
     if (PUBLIC_PATHS.has(req.path)) {
       if (CREDENTIAL_PATHS.has(req.path)) {
         const limit = options.limiter.hit(`auth:${req.ip ?? 'unknown'}`);
@@ -135,8 +170,8 @@ export function createPlatformAuth(options: PlatformAuthOptions) {
           invalidKey = true;
         }
       } else if (options.accounts) {
-        const jwt = readSessionJwt(req);
-        if (jwt && options.adminToken && options.accounts.isSuperAdminToken(jwt)) {
+        const jwt = readSessionToken(req.headers);
+        if (jwt && options.adminToken && (await options.accounts.isSuperAdminToken(jwt))) {
           principal = { kind: 'admin_token', scopes: ['read', 'write', 'admin'] };
         } else if (jwt) {
           const auth = await options.accounts.authenticateToken(jwt);

@@ -25,6 +25,10 @@ export interface AccountStore {
   findInviteByToken(token: string): Promise<OrgInvite | null>;
   listInvitesByOrg(orgId: string): Promise<OrgInvite[]>;
   markInviteAccepted(id: string, acceptedAt: string): Promise<void>;
+
+  /** Marks a session token id as revoked until `expiresAt`, after which the token is expired anyway. */
+  revokeSession(jti: string, expiresAt: Date): Promise<void>;
+  isSessionRevoked(jti: string): Promise<boolean>;
 }
 
 export class InMemoryAccountStore implements AccountStore {
@@ -32,6 +36,7 @@ export class InMemoryAccountStore implements AccountStore {
   private readonly orgs = new Map<string, Organization>();
   private readonly memberships = new Map<string, OrgMembership>();
   private readonly invites = new Map<string, OrgInvite>();
+  private readonly revokedSessions = new Map<string, number>();
 
   async createUser(user: StoredUser): Promise<void> {
     this.users.set(user.id, { ...user });
@@ -120,5 +125,19 @@ export class InMemoryAccountStore implements AccountStore {
   async markInviteAccepted(id: string, acceptedAt: string): Promise<void> {
     const inv = this.invites.get(id);
     if (inv) inv.acceptedAt = acceptedAt;
+  }
+
+  async revokeSession(jti: string, expiresAt: Date): Promise<void> {
+    this.revokedSessions.set(jti, expiresAt.getTime());
+  }
+
+  async isSessionRevoked(jti: string): Promise<boolean> {
+    const expiresAt = this.revokedSessions.get(jti);
+    if (expiresAt === undefined) return false;
+    if (expiresAt <= Date.now()) {
+      this.revokedSessions.delete(jti);
+      return false;
+    }
+    return true;
   }
 }

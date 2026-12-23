@@ -2,8 +2,18 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { AuthSession, Organization, OrgInvite, OrgMemberSummary, OrgRole, UserAccount } from 'shared-types';
 import { HttpError } from '../../core/http-error';
 import type { AccountStore, StoredUser } from './account.repository';
-import { hashPassword, signSessionJwt, SUPER_ADMIN_SUBJECT, verifyPassword, verifySessionJwt } from './auth.crypto';
+import {
+  hashPassword,
+  signSessionJwt,
+  SUPER_ADMIN_SUBJECT,
+  verifyPassword,
+  verifySessionJwt,
+  type SessionJwtPayload,
+} from './auth.crypto';
 
+/** Absolute lifetime of a user session. There is no sliding renewal; users sign in again after this. */
+export const USER_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+/** Super admin sessions are shorter because they can see every organization. */
 export const SUPER_ADMIN_TTL_SECONDS = 60 * 60 * 12;
 
 function toPublicUser(u: StoredUser): UserAccount {
@@ -95,7 +105,7 @@ export class AccountService {
     }
 
     const session = await this.buildSession(user, activeOrg.id);
-    const token = signSessionJwt({ sub: user.id, orgId: activeOrg.id }, this.jwtSecret);
+    const token = signSessionJwt({ sub: user.id, orgId: activeOrg.id }, this.jwtSecret, USER_SESSION_TTL_SECONDS);
     return { session, token };
   }
 
@@ -113,7 +123,7 @@ export class AccountService {
 
     const firstOrgId = memberships[0]!.orgId;
     const session = await this.buildSession(user, firstOrgId);
-    const token = signSessionJwt({ sub: user.id, orgId: firstOrgId }, this.jwtSecret);
+    const token = signSessionJwt({ sub: user.id, orgId: firstOrgId }, this.jwtSecret, USER_SESSION_TTL_SECONDS);
     return { session, token };
   }
 
@@ -122,9 +132,23 @@ export class AccountService {
     return signSessionJwt({ sub: SUPER_ADMIN_SUBJECT, orgId: '', kind: 'super_admin' }, this.jwtSecret, SUPER_ADMIN_TTL_SECONDS);
   }
 
-  isSuperAdminToken(token: string): boolean {
+  /** Verified, unexpired, and not revoked by logout; otherwise null. */
+  private async activeSession(token: string): Promise<SessionJwtPayload | null> {
     const payload = verifySessionJwt(token, this.jwtSecret);
+    if (!payload) return null;
+    return (await this.store.isSessionRevoked(payload.jti)) ? null : payload;
+  }
+
+  async isSuperAdminToken(token: string): Promise<boolean> {
+    const payload = await this.activeSession(token);
     return payload?.kind === 'super_admin' && payload.sub === SUPER_ADMIN_SUBJECT;
+  }
+
+  /** Revokes a session token so it stops working immediately, even if a copy was kept. Invalid tokens are ignored. */
+  async revokeToken(token: string): Promise<void> {
+    const payload = verifySessionJwt(token, this.jwtSecret);
+    if (!payload) return;
+    await this.store.revokeSession(payload.jti, new Date(payload.exp * 1000));
   }
 
   superAdminSession(): AuthSession {
@@ -139,7 +163,7 @@ export class AccountService {
   }
 
   async authenticateToken(token: string): Promise<{ user: UserAccount; orgId: string; role: OrgRole } | null> {
-    const payload = verifySessionJwt(token, this.jwtSecret);
+    const payload = await this.activeSession(token);
     if (!payload || payload.kind === 'super_admin') return null;
     const user = await this.store.findUserById(payload.sub);
     if (!user) return null;
@@ -160,7 +184,7 @@ export class AccountService {
     const membership = await this.store.findMembership(targetOrgId, userId);
     if (!membership) throw new HttpError(403, 'NOT_ORG_MEMBER', 'You are not a member of that organization.');
     const session = await this.buildSession(user, targetOrgId);
-    const token = signSessionJwt({ sub: user.id, orgId: targetOrgId }, this.jwtSecret);
+    const token = signSessionJwt({ sub: user.id, orgId: targetOrgId }, this.jwtSecret, USER_SESSION_TTL_SECONDS);
     return { session, token };
   }
 

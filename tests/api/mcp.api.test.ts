@@ -111,14 +111,32 @@ describe('Hosted MCP endpoint', () => {
     await client.close();
   });
 
-  it('enforces the key scopes on every tool call', async () => {
+  it('derives read-only mode from the key scopes, not the URL', async () => {
     const client = await connect(readOnlyKey);
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    expect(names).toContain('list_documents');
+    expect(names).not.toContain('upload_document');
+
     const result = await client.callTool({
       name: 'upload_document',
       arguments: { filename: 'a.pdf', contentBase64: Buffer.from('x').toString('base64') },
     });
     expect(result.isError).toBe(true);
-    expect(text(result)).toContain('INSUFFICIENT_SCOPE');
+    expect(text(result)).toContain('disabled');
+    await client.close();
+  });
+
+  it('ignores readOnly=false for a read-only key', async () => {
+    const url = new URL(mcpUrl);
+    url.searchParams.set('readOnly', 'false');
+    const transport = new StreamableHTTPClientTransport(url, {
+      requestInit: { headers: { Authorization: `Bearer ${readOnlyKey}` } },
+    });
+    const client = new Client({ name: 'mcp-test', version: '0.0.0' });
+    await client.connect(transport);
+    const { tools } = await client.listTools();
+    expect(tools.some((t) => t.name === 'upload_document')).toBe(false);
     await client.close();
   });
 });

@@ -24,6 +24,8 @@ export interface SessionJwtPayload {
   sub: string; // userId, or SUPER_ADMIN_SUBJECT
   orgId: string; // empty for the super admin
   kind?: 'user' | 'super_admin';
+  /** Unique token id, used to revoke this session on logout. */
+  jti: string;
   iat: number;
   exp: number;
 }
@@ -47,12 +49,19 @@ function base64UrlDecode(input: string): string {
 export function signSessionJwt(
   payload: { sub: string; orgId: string; kind?: 'user' | 'super_admin' },
   secret: string,
-  ttlSeconds = 60 * 60 * 24 * 7,
+  ttlSeconds: number,
 ): string {
   const now = Math.floor(Date.now() / 1000);
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const body = base64UrlEncode(
-    JSON.stringify({ sub: payload.sub, orgId: payload.orgId, kind: payload.kind ?? 'user', iat: now, exp: now + ttlSeconds }),
+    JSON.stringify({
+      sub: payload.sub,
+      orgId: payload.orgId,
+      kind: payload.kind ?? 'user',
+      jti: randomBytes(16).toString('hex'),
+      iat: now,
+      exp: now + ttlSeconds,
+    }),
   );
   const sig = base64UrlEncode(createHmac('sha256', secret).update(`${header}.${body}`).digest());
   return `${header}.${body}.${sig}`;
@@ -70,7 +79,12 @@ export function verifySessionJwt(token: string, secret: string): SessionJwtPaylo
 
   try {
     const parsed = JSON.parse(base64UrlDecode(body)) as Partial<SessionJwtPayload>;
-    if (typeof parsed.sub !== 'string' || typeof parsed.orgId !== 'string' || typeof parsed.exp !== 'number') {
+    if (
+      typeof parsed.sub !== 'string' ||
+      typeof parsed.orgId !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      typeof parsed.jti !== 'string'
+    ) {
       return null;
     }
     if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
@@ -78,6 +92,18 @@ export function verifySessionJwt(token: string, secret: string): SessionJwtPaylo
   } catch {
     return null;
   }
+}
+
+/** Session JWT from the `di_session` cookie, or a non-`dik_` Bearer token. */
+export function readSessionToken(headers: { cookie?: string; authorization?: string }): string | undefined {
+  const cookie = parseCookies(headers.cookie)[SESSION_COOKIE_NAME];
+  if (cookie) return cookie;
+  const auth = headers.authorization;
+  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+    const bearer = auth.slice(7).trim();
+    if (bearer && !bearer.startsWith('dik_')) return bearer;
+  }
+  return undefined;
 }
 
 export function parseCookies(header: string | undefined): Record<string, string> {

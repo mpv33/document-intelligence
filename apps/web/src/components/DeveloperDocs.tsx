@@ -397,8 +397,8 @@ app.post('/webhooks/di', express.raw({ type: 'application/json' }), (req, res) =
             />
 
             <p className="text-xs leading-5 text-ink-muted">
-              Append <code>?readOnly=true</code> to the URL to expose only the read tools. Every tool call runs with your key&apos;s
-              scopes, so a read-only key cannot upload documents or start agent runs.
+              Tools follow your key&apos;s scopes: a key without the <code>write</code> scope only gets read tools. Append{' '}
+              <code>?readOnly=true</code> to restrict a read-write key further; the parameter can never grant extra access.
             </p>
 
             <p className="text-sm leading-6 text-ink">
@@ -425,8 +425,8 @@ app.post('/webhooks/di', express.raw({ type: 'application/json' }), (req, res) =
             />
 
             <p className="text-xs leading-5 text-ink-muted">
-              Set <code>DI_MCP_READ_ONLY=&quot;true&quot;</code> to hide all 7 write tools and restrict the assistant to read-only
-              inspection. The API key&apos;s own scopes are still enforced by the API server.
+              A read-only key always runs in read-only mode. Set <code>DI_MCP_READ_ONLY=&quot;true&quot;</code> to also hide the 7 write
+              tools for a read-write key. The API still checks the key&apos;s scopes on every call.
             </p>
 
             <div className="grid gap-4 md:grid-cols-2">

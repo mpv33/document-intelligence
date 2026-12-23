@@ -4,10 +4,8 @@ import { z } from 'zod';
 import { HttpError } from '../../core/http-error';
 import { logger } from '../../core/logger';
 import { parseOrThrow } from '../../core/validation';
-import { SUPER_ADMIN_TTL_SECONDS, type AccountService } from './account.service';
-import { SESSION_COOKIE_NAME } from './auth.crypto';
-
-const COOKIE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+import { SUPER_ADMIN_TTL_SECONDS, USER_SESSION_TTL_SECONDS, type AccountService } from './account.service';
+import { readSessionToken, SESSION_COOKIE_NAME } from './auth.crypto';
 
 const signupSchema = z.object({
   email: z.string().email(),
@@ -35,18 +33,23 @@ const adminLoginSchema = z.object({
   key: z.string().min(1).max(512),
 });
 
-function setSessionCookie(res: Response, token: string, maxAgeMs = COOKIE_MAX_AGE_MS): void {
-  res.cookie(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: maxAgeMs,
-    path: '/',
-  });
+/**
+ * HttpOnly keeps the token away from page scripts. SameSite=Strict stops browsers from sending it on any
+ * cross-site request (the CSRF defense, alongside the Origin check in the auth gate). Secure is on in production.
+ */
+const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'strict',
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+} as const;
+
+function setSessionCookie(res: Response, token: string, ttlSeconds = USER_SESSION_TTL_SECONDS): void {
+  res.cookie(SESSION_COOKIE_NAME, token, { ...SESSION_COOKIE_OPTIONS, maxAge: ttlSeconds * 1000 });
 }
 
 function clearSessionCookie(res: Response): void {
-  res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+  res.clearCookie(SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
 }
 
 function keysMatch(candidate: string, expected: string): boolean {
@@ -68,7 +71,7 @@ export function createAuthRouter(accounts: AccountService, options: { adminToken
         logger.warn('super_admin_login_failed', { ip: req.ip });
         throw new HttpError(401, 'INVALID_ADMIN_KEY', 'That administrator key is not valid.');
       }
-      setSessionCookie(res, accounts.issueSuperAdminToken(), SUPER_ADMIN_TTL_SECONDS * 1000);
+      setSessionCookie(res, accounts.issueSuperAdminToken(), SUPER_ADMIN_TTL_SECONDS);
       logger.info('super_admin_login', { ip: req.ip });
       res.json({ success: true, data: { session: accounts.superAdminSession() } });
     } catch (error) {
@@ -98,9 +101,15 @@ export function createAuthRouter(accounts: AccountService, options: { adminToken
     }
   });
 
-  router.post('/auth/logout', (_req, res) => {
-    clearSessionCookie(res);
-    res.json({ success: true, data: { loggedOut: true } });
+  router.post('/auth/logout', async (req, res, next) => {
+    try {
+      const token = readSessionToken(req.headers);
+      if (token) await accounts.revokeToken(token);
+      clearSessionCookie(res);
+      res.json({ success: true, data: { loggedOut: true } });
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.get('/auth/me', async (req, res, next) => {
@@ -129,6 +138,8 @@ export function createAuthRouter(accounts: AccountService, options: { adminToken
       }
       const body = parseOrThrow(switchOrgSchema, req.body);
       const { session, token } = await accounts.switchOrg(principal.userId, body.orgId);
+      const previous = readSessionToken(req.headers);
+      if (previous) await accounts.revokeToken(previous);
       setSessionCookie(res, token);
       res.json({ success: true, data: { session, token } });
     } catch (error) {

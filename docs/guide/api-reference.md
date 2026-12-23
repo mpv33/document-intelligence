@@ -10,7 +10,7 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `POST` | `/auth/signup` | 201 | Body: `email`, `password` (≥ 8 chars), `name`, optional `orgName` or `inviteToken`. Sets `di_session` cookie. |
 | `POST` | `/auth/login` | 200 | Body: `email`, `password`. Sets `di_session` cookie. |
 | `POST` | `/auth/admin/login` | 200 | Body: `key` (the `PLATFORM_SUPER_ADMIN_KEY`). Sets a 12-hour super admin `di_session` cookie that can see every organization in the workspace, console, and `/admin/*`. Rate limited per IP. |
-| `POST` | `/auth/logout` | 200 | Clears `di_session` cookie. |
+| `POST` | `/auth/logout` | 200 | Revokes the session token server-side and clears the `di_session` cookie. |
 | `GET` | `/auth/me` | 200 | Returns `{ authenticated, session }` for the current cookie or Bearer JWT. |
 | `POST` | `/auth/switch-org` | 200 | Body: `orgId`. Switches the active organization in the session cookie. |
 | `GET` | `/orgs/current/members` | 200 | Lists members and pending invites for the current organization. |
@@ -60,7 +60,7 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `POST` | `/developer/keys/:id/rotate` | 201 | Issue replacement key and revoke the old one (admin) |
 | `GET` | `/developer/usage` | 200 | Daily per-key request/read/write/error counts. Query: `days` (1–90, default 30; admin). |
 | `GET` | `/webhooks/events` | 200 | Subscribable platform event types |
-| `ALL` | `/mcp` | 200 | Hosted MCP endpoint (Streamable HTTP). Send `Authorization: Bearer dik_…`; add `?readOnly=true` for read tools only. Each tool call is scope-checked like a direct API call. |
+| `ALL` | `/mcp` | 200 | Hosted MCP endpoint (Streamable HTTP). Send `Authorization: Bearer dik_…`; keys without the `write` scope only get read tools. `?readOnly=true` can narrow a read-write key further but never widens access. Each tool call is scope-checked like a direct API call. |
 | `GET` | `/webhooks` | 200 | List webhook endpoints (secrets are never returned) |
 | `POST` | `/webhooks` | 201 | Body: `url`, optional `events` (defaults to `['*']`). Returns signing `secret` once. |
 | `DELETE` | `/webhooks/:id` | 200 | Delete a webhook endpoint |
@@ -68,6 +68,9 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `GET` | `/webhooks/:id/deliveries` | 200 | Recent deliveries for an endpoint. Query: `limit` (1–200, default 50). |
 | `GET` | `/openapi.json` | 200 | OpenAPI 3.0 spec for every endpoint |
 | `GET` | `/docs` | 200 | Swagger UI for the spec |
+
+**Session cookie rules.** `di_session` is `HttpOnly`, `SameSite=Strict`, and `Secure` in production. User sessions last 7 days and super admin sessions 12 hours, with no sliding renewal. Logout and organization switching revoke the old token server-side. Cookie-authenticated writes and sign-in/sign-up/logout requests from an origin other than the API or a trusted web origin (`trustedWebOrigins` in `apps/api/src/config/index.ts`) return `403 CSRF_ORIGIN_REJECTED`.
+
 
 ```bash
 API=https://document-intelligence-m.vercel.app/api/v1   # or http://localhost:3001/api/v1
