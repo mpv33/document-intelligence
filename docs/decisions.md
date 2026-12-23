@@ -5,7 +5,7 @@
 - **Status:** Accepted (2026-12-23). Reflected in BRD §4 Database (originally PostgreSQL).
 - **Decision:** Use MongoDB Atlas through the official `mongodb` v7 driver.
 - **Why:** Docker is unavailable on the dev machine, and the normalized result is JSON-shaped.
-- **How:** `apps/api/src/db.ts` connects with `MONGO_URI`. `DocumentRepository` is the interface. `DocumentStore` implements it on collection `Document`, with indexes `Document_createdAt_idx`, `Document_status_idx`, and `Document_checksum_idx`. Original files are stored in GridFS bucket `originals`. Tests use in-memory implementations.
+- **How:** `apps/api/src/core/database.ts` connects with `MONGO_URI`. `DocumentRepository` is the interface. `DocumentStore` implements it on collection `Document`, with indexes `Document_createdAt_idx`, `Document_status_idx`, and `Document_checksum_idx`. Original files are stored in GridFS bucket `originals`. Tests use in-memory implementations.
 
 ## ADR-002: Express 5 (replaces NestJS)
 
@@ -39,7 +39,7 @@
 ## ADR-006: Configuration in code, secret in env
 
 - **Status:** Accepted (2026-12-23).
-- **Decision:** `.env` holds only `MONGO_URI`. Port, CORS, size limit, OCR, and log level live in `apps/api/src/config.ts`.
+- **Decision:** `.env` holds only `MONGO_URI`. Port, CORS, size limit, OCR, and log level live in `apps/api/src/config/index.ts`.
 - **Why:** One place to read the settings, and only the secret is kept out of the repository.
 
 ## ADR-007: MongoDB-backed job queue (defers Redis + BullMQ)

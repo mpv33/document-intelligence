@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  apiPath,
   deleteDocument,
   getDocument,
   getDocumentResult,
@@ -14,18 +13,31 @@ import {
   verifyDocument,
   type IntegrityReport,
 } from '../api';
+import { useAuthSession } from '../lib/auth';
 import { formatBytes, formatDate, shortMime } from '../lib/format';
 import { navigate, workspacePath, type WorkspaceRoute, type WorkspaceTab } from '../lib/router';
 import { isPending, StatusTag } from '../lib/status';
 import type { HealthState } from '../lib/useApiHealth';
-import type { DocumentRecord, JobRecord, NormalizedDocument, ProcessingStatus } from '../types';
+import { getPlatformAdminOverview } from '../developerApi';
+import type {
+  AuthSession,
+  DocumentRecord,
+  JobRecord,
+  NormalizedDocument,
+  PlatformAdminOverview,
+  ProcessingStatus,
+} from '../types';
+import { AgentPanel } from './AgentPanel';
 import { AiPanel } from './AiPanel';
 import { AuditPanel } from './AuditPanel';
-import { ApiStatus } from './Header';
-import { AlertIcon, ChevronRightIcon, DocumentIcon, LogoMark, SearchIcon, SpinnerIcon, UploadIcon } from './icons';
+import { AuthGate } from './AuthGate';
+import { Header } from './Header';
+import { AlertIcon, ChevronRightIcon, DocumentIcon, SearchIcon, SpinnerIcon, UploadIcon } from './icons';
 import { ExtractedContent, JsonViewer, Overview } from './ResultViews';
 
 const ACCEPT = '.pdf,.docx,.png,.jpg,.jpeg,.webp,.tif,.tiff,.gif';
+const ALL_ORGS = '__all__';
+const UNASSIGNED = '__unassigned__';
 const POLL_INTERVAL_MS = 800;
 
 type StatusFilter = 'all' | 'ready' | 'processing' | 'issues';
@@ -57,14 +69,15 @@ const TAB_GROUPS: Array<{ label: string; tabs: Array<{ id: WorkspaceTab; label: 
     label: 'Intelligence',
     tabs: [
       { id: 'audit', label: 'Audit' },
+      { id: 'agents', label: 'Agents' },
       { id: 'ai', label: 'Ask AI' },
     ],
   },
   {
-    label: 'System',
+    label: 'Details',
     tabs: [
-      { id: 'jobs', label: 'Jobs' },
-      { id: 'json', label: 'JSON' },
+      { id: 'jobs', label: 'Activity' },
+      { id: 'json', label: 'Raw data' },
     ],
   },
 ];
@@ -85,12 +98,115 @@ const buttonSecondary =
   'rounded-lg border border-surface-line bg-white px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-surface-sidebar disabled:opacity-60';
 const buttonPrimary =
   'rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-hover disabled:opacity-60';
-const buttonVerify =
-  'rounded-lg border border-notion-green-fg/40 bg-white px-2.5 py-1.5 text-xs font-medium text-notion-green-fg transition hover:bg-notion-green-bg disabled:opacity-60';
-const buttonReprocess =
-  'rounded-lg border border-notion-orange-fg/40 bg-white px-2.5 py-1.5 text-xs font-medium text-notion-orange-fg transition hover:bg-notion-orange-bg disabled:opacity-60';
+
+interface MoreMenuItem {
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+function MoreMenu({ items }: { items: MoreMenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.document.addEventListener('mousedown', onPointer);
+    window.document.addEventListener('keydown', onKey);
+    return () => {
+      window.document.removeEventListener('mousedown', onPointer);
+      window.document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="More actions"
+        onClick={() => setOpen((v) => !v)}
+        className={buttonSecondary}
+      >
+        More
+        <span aria-hidden className="ml-1 text-ink-faint">▾</span>
+      </button>
+      {open ? (
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1.5 w-52 rounded-xl border border-surface-line bg-white p-1.5 shadow-window">
+          {items.map((item, index) => (
+            <div key={item.label}>
+              {item.danger && index > 0 ? <div className="my-1 border-t border-surface-line" /> : null}
+              <button
+                type="button"
+                role="menuitem"
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+                className={`block w-full rounded-lg px-3 py-2 text-left text-[13px] transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  item.danger ? 'text-notion-red-fg hover:bg-notion-red-bg' : 'text-ink hover:bg-surface-hover'
+                }`}
+              >
+                {item.label}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export function Workspace({ route, health }: { route: WorkspaceRoute; health: HealthState }) {
+  const { session, setSession, loading, logout } = useAuthSession();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-surface-canvas font-sans text-ink">
+        <Header health={health} />
+        <div className="flex h-[calc(100vh-4rem)] items-center justify-center text-sm text-ink-muted">
+          Checking session…
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-surface-canvas font-sans text-ink">
+        <Header health={health} />
+        <AuthGate
+          title="Your document workspace"
+          subtitle="Upload documents, review extracted data, run audits, and get cited answers. Everything stays private to your organization."
+          onAuthenticated={setSession}
+        />
+      </div>
+    );
+  }
+
+  return <WorkspaceInner route={route} health={health} session={session} onLogout={logout} />;
+}
+
+function WorkspaceInner({
+  route,
+  health,
+  session,
+  onLogout,
+}: {
+  route: WorkspaceRoute;
+  health: HealthState;
+  session: AuthSession;
+  onLogout: () => Promise<void>;
+}) {
   const maxSizeBytes = health.state === 'online' ? health.health.maxSizeBytes : undefined;
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -100,6 +216,19 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const isSuperAdmin = Boolean(session.isSuperAdmin);
+  const [platform, setPlatform] = useState<PlatformAdminOverview>();
+  const [orgFilter, setOrgFilter] = useState<string>(ALL_ORGS);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    void getPlatformAdminOverview()
+      .then(setPlatform)
+      .catch(() => setPlatform(undefined));
+  }, [isSuperAdmin]);
+
+  const orgNames = useMemo(() => new Map((platform?.organizations ?? []).map((o) => [o.id, o.name])), [platform]);
+  const orgLabel = (doc: DocumentRecord) => (doc.orgId ? (orgNames.get(doc.orgId) ?? 'Unknown organization') : 'Unassigned');
 
   const selectedId = route.documentId;
   const selected = documents.find((document) => document.id === selectedId);
@@ -178,21 +307,47 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
     }
   }
 
+  const scoped = useMemo(
+    () =>
+      !isSuperAdmin || orgFilter === ALL_ORGS
+        ? documents
+        : documents.filter((d) => (orgFilter === UNASSIGNED ? !d.orgId : d.orgId === orgFilter)),
+    [documents, isSuperAdmin, orgFilter],
+  );
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const match = FILTERS.find((f) => f.id === filter)!.match;
-    return documents.filter((d) => match(d.status) && (!needle || d.filename.toLowerCase().includes(needle)));
-  }, [documents, query, filter]);
+    return scoped.filter((d) => match(d.status) && (!needle || d.filename.toLowerCase().includes(needle)));
+  }, [scoped, query, filter]);
 
   return (
     <div className="flex h-screen flex-col bg-surface-soft font-sans text-ink">
-      <TopBar health={health} />
+      <Header health={health} account={{ session, onLogout: () => void onLogout() }} />
 
       <div className="flex min-h-0 flex-1">
         <aside
           className={`${selectedId ? 'hidden lg:flex' : 'flex'} w-full shrink-0 flex-col border-r border-surface-line bg-surface-sidebar lg:w-[300px]`}
         >
           <div className="space-y-2.5 border-b border-surface-line p-3">
+            {isSuperAdmin ? (
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Organization</span>
+                <select
+                  value={orgFilter}
+                  onChange={(e) => setOrgFilter(e.target.value)}
+                  className="w-full rounded-lg border border-surface-line bg-white px-2.5 py-1.5 text-[13px] text-ink-strong focus:border-brand focus:outline-none"
+                >
+                  <option value={ALL_ORGS}>All organizations ({documents.length})</option>
+                  {(platform?.organizations ?? []).map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name} ({documents.filter((d) => d.orgId === o.id).length})
+                    </option>
+                  ))}
+                  <option value={UNASSIGNED}>Unassigned ({documents.filter((d) => !d.orgId).length})</option>
+                </select>
+              </label>
+            ) : null}
             <DropZone variant="compact" busy={busy} onFiles={handleFiles} maxSizeBytes={maxSizeBytes} />
             <label className="flex items-center gap-2 rounded-lg border border-surface-line bg-white px-2.5 py-1.5 focus-within:border-brand">
               <SearchIcon className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
@@ -205,7 +360,7 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
             </label>
             <div className="flex items-center justify-between gap-1 px-0.5">
               {FILTERS.map((f) => {
-                const count = documents.filter((d) => f.match(d.status)).length;
+                const count = scoped.filter((d) => f.match(d.status)).length;
                 return (
                   <button
                     key={f.id}
@@ -230,18 +385,23 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
               </p>
             ) : visible.length === 0 ? (
               <p className="px-2 py-3 text-[13px] text-ink-faint">
-                {documents.length === 0 ? 'No documents yet. Upload one to start.' : 'No documents match.'}
+                {scoped.length === 0 ? 'No documents yet. Upload one to start.' : 'No documents match.'}
               </p>
             ) : (
               visible.map((document) => (
-                <DocumentRow key={document.id} document={document} active={document.id === selectedId} />
+                <DocumentRow
+                  key={document.id}
+                  document={document}
+                  active={document.id === selectedId}
+                  orgName={isSuperAdmin ? orgLabel(document) : undefined}
+                />
               ))
             )}
           </nav>
 
           <p className="border-t border-surface-line px-4 py-2 text-[11px] text-ink-faint">
-            {documents.length} document{documents.length === 1 ? '' : 's'} ·{' '}
-            {formatBytes(documents.reduce((sum, d) => sum + d.sizeBytes, 0))}
+            {scoped.length} document{scoped.length === 1 ? '' : 's'} ·{' '}
+            {formatBytes(scoped.reduce((sum, d) => sum + d.sizeBytes, 0))}
           </p>
         </aside>
 
@@ -260,6 +420,7 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
             <DocumentView
               key={selected.id}
               document={selected}
+              ownerLabel={isSuperAdmin ? orgLabel(selected) : undefined}
               otherDocuments={documents.filter((item) => item.id !== selected.id && item.status === 'completed')}
               result={result}
               tab={route.tab}
@@ -276,7 +437,14 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
               <SpinnerIcon className="h-4 w-4" /> Loading…
             </div>
           ) : (
-            <Dashboard documents={documents} busy={busy} onFiles={handleFiles} maxSizeBytes={maxSizeBytes} />
+            <Dashboard
+              session={session}
+              platform={platform}
+              documents={scoped}
+              busy={busy}
+              onFiles={handleFiles}
+              maxSizeBytes={maxSizeBytes}
+            />
           )}
         </main>
       </div>
@@ -284,30 +452,7 @@ export function Workspace({ route, health }: { route: WorkspaceRoute; health: He
   );
 }
 
-function TopBar({ health }: { health: HealthState }) {
-  return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-surface-line bg-white px-4">
-      <a href="/" className="flex items-center gap-2" title="Back to home">
-        <LogoMark className="h-6 w-6" />
-        <span className="hidden text-sm font-semibold tracking-tight text-ink-strong sm:inline">Document Intelligence</span>
-      </a>
-
-      <div className="ml-auto flex shrink-0 items-center gap-4">
-        <span className="hidden md:inline-flex">
-          <ApiStatus health={health} />
-        </span>
-        <a href={apiPath('/docs')} target="_blank" rel="noreferrer" className="hidden text-xs text-ink-muted hover:text-ink-strong sm:inline">
-          API docs
-        </a>
-        <a href="/" className="text-xs text-ink-muted hover:text-ink-strong">
-          Home
-        </a>
-      </div>
-    </header>
-  );
-}
-
-function DocumentRow({ document, active }: { document: DocumentRecord; active: boolean }) {
+function DocumentRow({ document, active, orgName }: { document: DocumentRecord; active: boolean; orgName?: string }) {
   return (
     <a
       href={workspacePath(document.id)}
@@ -317,6 +462,7 @@ function DocumentRow({ document, active }: { document: DocumentRecord; active: b
       }`}
     >
       <span className={`block truncate text-[13px] ${active ? 'font-semibold text-ink-strong' : 'text-ink'}`}>{document.filename}</span>
+      {orgName ? <span className="block truncate text-[11px] font-medium text-notion-purple-fg">{orgName}</span> : null}
       <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-ink-faint">
         <span className={`font-medium ${ROW_STATUS[document.status].tone}`}>● {ROW_STATUS[document.status].label}</span>
         <span>
@@ -393,11 +539,15 @@ function DropZone({
 }
 
 function Dashboard({
+  session,
+  platform,
   documents,
   busy,
   onFiles,
   maxSizeBytes,
 }: {
+  session: AuthSession;
+  platform?: PlatformAdminOverview;
   documents: DocumentRecord[];
   busy: boolean;
   onFiles: (files: FileList) => void;
@@ -416,11 +566,36 @@ function Dashboard({
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-4xl space-y-8 px-6 py-10">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink-strong">Workspace</h1>
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">{session.org.name}</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink-strong">
+            {session.isSuperAdmin ? 'Platform documents' : `Welcome${documents.length ? ' back' : ''}, ${session.user.name.split(/\s+/)[0]}`}
+          </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Upload documents, review extracted data, run audits, and ask questions with cited answers.
+            {session.isSuperAdmin
+              ? 'You are viewing documents from every organization. Use the organization filter to focus on one tenant.'
+              : documents.length
+                ? 'Pick up where you left off, or upload a new document.'
+                : 'Upload your first document to extract its data, run audits, and ask questions with cited answers.'}
           </p>
         </div>
+
+        {session.isSuperAdmin && platform ? (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-notion-purple-fg/20 bg-notion-purple-bg/60 px-4 py-3 text-sm">
+            <span className="font-semibold text-notion-purple-fg">Platform</span>
+            <span className="text-ink-muted">
+              <strong className="text-ink-strong">{platform.totals.organizations}</strong> organizations
+            </span>
+            <span className="text-ink-muted">
+              <strong className="text-ink-strong">{platform.totals.users}</strong> users
+            </span>
+            <span className="text-ink-muted">
+              <strong className="text-ink-strong">{platform.totals.requests.toLocaleString()}</strong> API requests (30 days)
+            </span>
+            <a href="/developer#platform" className="ml-auto font-medium text-notion-purple-fg hover:underline">
+              Open platform overview →
+            </a>
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {stats.map((s) => (
@@ -496,6 +671,7 @@ type CheckState =
 
 function DocumentView({
   document,
+  ownerLabel,
   otherDocuments,
   result,
   tab,
@@ -503,6 +679,7 @@ function DocumentView({
   onRefresh,
 }: {
   document: DocumentRecord;
+  ownerLabel?: string;
   otherDocuments: DocumentRecord[];
   result?: NormalizedDocument;
   tab: WorkspaceTab;
@@ -570,6 +747,7 @@ function DocumentView({
     ...(jobs.length > 0 ? { jobs: jobs.length } : {}),
   };
   const meta = [
+    ownerLabel,
     shortMime(document.mimeType),
     formatBytes(document.sizeBytes),
     result ? `${result.pages.length} page${result.pages.length === 1 ? '' : 's'}` : undefined,
@@ -614,43 +792,44 @@ function DocumentView({
                 <a href={originalFileUrl(document.id, true)} className={buttonSecondary}>
                   Download
                 </a>
-                <button type="button" onClick={() => void handleVerify()} disabled={check.state === 'checking'} className={buttonVerify}>
-                  {check.state === 'checking' ? 'Verifying…' : 'Verify'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void runAction(() => reprocessDocument(document.id), 'Reprocess failed.')}
-                  disabled={actionBusy || isPending(document.status)}
-                  className={buttonReprocess}
-                >
-                  {actionBusy ? 'Queueing…' : 'Reprocess'}
-                </button>
               </>
             ) : null}
-            <button
-              type="button"
-              onClick={onDelete}
-              title="Delete document"
-              className="rounded-lg border border-notion-red-fg/40 bg-white px-2.5 py-1.5 text-xs font-medium text-notion-red-fg transition hover:bg-notion-red-bg"
-            >
-              Delete
-            </button>
+            <MoreMenu
+              items={[
+                ...(available
+                  ? [
+                      {
+                        label: check.state === 'checking' ? 'Checking integrity…' : 'Check file integrity',
+                        disabled: check.state === 'checking',
+                        onSelect: () => void handleVerify(),
+                      },
+                      {
+                        label: actionBusy ? 'Starting…' : 'Process again',
+                        disabled: actionBusy || isPending(document.status),
+                        onSelect: () => void runAction(() => reprocessDocument(document.id), 'Could not start processing.'),
+                      },
+                    ]
+                  : []),
+                { label: 'Delete document', danger: true, onSelect: onDelete },
+              ]}
+            />
           </div>
         </div>
 
         <div className="mt-2 space-y-1.5 empty:hidden">
           {available === false ? (
-            <p className="text-[11px] text-[#89632a]">Original not stored. Re-upload to enable preview and verification.</p>
+            <p className="text-[11px] text-[#89632a]">The original file isn&apos;t available. Upload it again to preview or download it.</p>
           ) : null}
           {check.state === 'done' ? (
             <p
+              title={check.report.valid ? `SHA-256 ${check.report.sha256}` : undefined}
               className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                 check.report.valid ? 'bg-notion-green-bg text-notion-green-fg' : 'bg-notion-red-bg text-notion-red-fg'
               }`}
             >
               {check.report.valid
-                ? `Verified · SHA-256 ${check.report.sha256.slice(0, 16)}… (${formatBytes(check.report.sizeBytes)})`
-                : 'Mismatch · Stored file does not match the processed checksum.'}
+                ? `File integrity verified. The stored file matches the original upload (${formatBytes(check.report.sizeBytes)}).`
+                : 'Integrity check failed. The stored file no longer matches the original upload.'}
             </p>
           ) : null}
           {check.state === 'error' ? <p className="rounded-lg bg-notion-red-bg px-2.5 py-1.5 text-xs text-notion-red-fg">{check.message}</p> : null}
@@ -726,6 +905,7 @@ function DocumentView({
                 {tab === 'overview' ? <Overview result={result} /> : null}
                 {tab === 'extracted' ? <ExtractedContent result={result} /> : null}
                 {tab === 'audit' ? <AuditPanel documentId={document.id} result={result} /> : null}
+                {tab === 'agents' ? <AgentPanel documentId={document.id} /> : null}
                 {tab === 'json' ? <JsonViewer data={result} filename={document.filename} /> : null}
               </>
             )}
@@ -736,55 +916,61 @@ function DocumentView({
   );
 }
 
-const JOB_BADGE: Record<JobRecord['status'], string> = {
-  queued: 'bg-notion-yellow-bg text-[#89632a]',
-  running: 'bg-notion-blue-bg text-notion-blue-fg',
-  succeeded: 'bg-notion-green-bg text-notion-green-fg',
-  failed: 'bg-notion-red-bg text-notion-red-fg',
+const JOB_STATUS: Record<JobRecord['status'], { label: string; tone: string }> = {
+  queued: { label: 'Waiting', tone: 'bg-notion-yellow-bg text-[#89632a]' },
+  running: { label: 'Processing', tone: 'bg-notion-blue-bg text-notion-blue-fg' },
+  succeeded: { label: 'Completed', tone: 'bg-notion-green-bg text-notion-green-fg' },
+  failed: { label: 'Failed', tone: 'bg-notion-red-bg text-notion-red-fg' },
 };
 
 function JobsView({ jobs, busy, onRetry }: { jobs: JobRecord[]; busy: boolean; onRetry: (jobId: string) => void }) {
   if (jobs.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-surface-line px-4 py-8 text-center text-sm text-ink-muted">
-        No processing jobs recorded for this document.
+        No processing activity yet for this document.
       </p>
     );
   }
 
   return (
     <div className="space-y-3">
-      {jobs.map((job) => (
-        <div key={job.id} className="rounded-xl border border-surface-line bg-white p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${JOB_BADGE[job.status]}`}>{job.status}</span>
-              <span className="font-mono text-xs text-ink-muted">{job.id}</span>
+      <p className="text-sm text-ink-muted">Each time this document is processed, a run appears here. Failed runs can be retried.</p>
+      {jobs.map((job, index) => {
+        const status = JOB_STATUS[job.status];
+        return (
+          <div key={job.id} className="rounded-xl border border-surface-line bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm font-semibold text-ink-strong">Processing run #{jobs.length - index}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {job.attempts > 1 ? (
+                  <span className="text-xs text-ink-muted">
+                    {job.attempts} of {job.maxAttempts} attempts
+                  </span>
+                ) : null}
+                {job.status === 'failed' ? (
+                  <button type="button" onClick={() => onRetry(job.id)} disabled={busy} className={buttonPrimary}>
+                    Try again
+                  </button>
+                ) : null}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-ink-muted">
-                Attempt {job.attempts} / {job.maxAttempts}
-              </span>
-              {job.status === 'failed' ? (
-                <button type="button" onClick={() => onRetry(job.id)} disabled={busy} className={buttonPrimary}>
-                  Retry
-                </button>
-              ) : null}
+
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-faint">
+              <span>Started {formatDate(job.createdAt)}</span>
+              {job.completedAt ? <span>Finished {formatDate(job.completedAt)}</span> : null}
             </div>
-          </div>
 
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-faint">
-            <span>Created {formatDate(job.createdAt)}</span>
-            {job.completedAt ? <span>Completed {formatDate(job.completedAt)}</span> : null}
+            {job.lastError ? (
+              <p className="mt-2 rounded-lg bg-notion-red-bg px-2.5 py-1.5 text-xs text-notion-red-fg" title={job.lastError.code}>
+                {job.lastError.message}
+              </p>
+            ) : null}
           </div>
-
-          {job.lastError ? (
-            <p className="mt-2 rounded-lg bg-notion-red-bg px-2.5 py-1.5 text-xs text-notion-red-fg">
-              <span className="font-mono font-semibold">{job.lastError.code}</span>: {job.lastError.message}
-            </p>
-          ) : null}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

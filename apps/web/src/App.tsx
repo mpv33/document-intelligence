@@ -1,31 +1,52 @@
 import { useEffect } from 'react';
+import { Agents } from './components/Agents';
 import { CtaBand } from './components/CtaBand';
+import { DeveloperConsole } from './components/DeveloperConsole';
+import { DeveloperDocs } from './components/DeveloperDocs';
 import { Developers } from './components/Developers';
+import { DevelopersPage } from './components/DevelopersPage';
 import { Features } from './components/Features';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { HowItWorks } from './components/HowItWorks';
 import { Workspace } from './components/Workspace';
 import { WorkspacePreview } from './components/WorkspacePreview';
 import { parseWorkspaceRoute, useLinkInterception, usePath } from './lib/router';
 import { useApiHealth } from './lib/useApiHealth';
 
-const SITE_TITLE = 'Document Intelligence · Structured data from any document';
+const SITE_TITLE = 'Document Intelligence · Extract, audit, and automate any document';
 
 export default function App() {
   const health = useApiHealth();
   const path = usePath();
   const workspaceRoute = parseWorkspaceRoute(path);
-  const onLanding = !workspaceRoute;
+  const onDeveloper = path === '/developer' || path === '/developer/';
+  const onDocs = path === '/docs' || path === '/docs/';
+  const onDevelopers = path === '/developers' || path === '/developers/';
+  const onLanding = !workspaceRoute && !onDeveloper && !onDocs && !onDevelopers;
   useLinkInterception();
 
   useEffect(() => {
     if (onLanding) document.title = SITE_TITLE;
-  }, [onLanding]);
+    else if (onDeveloper) document.title = 'Developer console · Document Intelligence';
+    else if (onDocs) document.title = 'Developer docs · Document Intelligence';
+    else if (onDevelopers) document.title = 'Developers · Document Intelligence';
+  }, [onLanding, onDeveloper, onDocs, onDevelopers]);
 
   if (workspaceRoute) {
     return <Workspace route={workspaceRoute} health={health} />;
+  }
+
+  if (onDeveloper) {
+    return <DeveloperConsole health={health} />;
+  }
+
+  if (onDocs) {
+    return <DeveloperDocs health={health} />;
+  }
+
+  if (onDevelopers) {
+    return <DevelopersPage health={health} />;
   }
 
   return (
@@ -34,9 +55,9 @@ export default function App() {
       <main>
         <Hero />
         <Features />
-        <HowItWorks />
-        <Developers />
         <WorkspacePreview />
+        <Agents />
+        <Developers />
         <CtaBand />
       </main>
       <Footer health={health} />

@@ -2,27 +2,41 @@ import { useEffect, useState } from 'react';
 import { ArrowRightIcon, DocumentIcon } from './icons';
 import { SectionHeading } from './Section';
 
-type PreviewStep = 'overview' | 'audit' | 'ai';
+type PreviewStep = 'overview' | 'ai' | 'audit' | 'agents';
 
 const STEPS: Array<{ id: PreviewStep; label: string; caption: string; url: string }> = [
   {
     id: 'overview',
-    label: '1. Extract & inspect',
+    label: '1. Extract',
     caption: 'Pages, tables, and evidence with page locations.',
     url: '/workspace/doc_9a4f/overview',
   },
   {
+    id: 'ai',
+    label: '2. Understand',
+    caption: 'Ask questions and get answers linked back to document evidence.',
+    url: '/workspace/doc_9a4f/ai',
+  },
+  {
     id: 'audit',
-    label: '2. Run custom audits',
-    caption: 'Schema checks, normalized values, and pass/fail findings.',
+    label: '3. Audit',
+    caption: 'Template rules, normalized values, and pass/fail findings.',
     url: '/workspace/doc_9a4f/audit',
   },
   {
-    id: 'ai',
-    label: '3. Ask AI with citations',
-    caption: 'Grounded answers linked back to document evidence.',
-    url: '/workspace/doc_9a4f/ai',
+    id: 'agents',
+    label: '4. Automate',
+    caption: 'Agents run the review in parallel and pause for your approval.',
+    url: '/workspace/doc_9a4f/agents',
   },
+];
+
+const TABS: Array<{ id: string; label: string; step?: PreviewStep }> = [
+  { id: 'overview', label: 'Overview', step: 'overview' },
+  { id: 'extracted', label: 'Extracted' },
+  { id: 'audit', label: 'Audit', step: 'audit' },
+  { id: 'agents', label: 'Agents', step: 'agents' },
+  { id: 'ai', label: 'Ask AI', step: 'ai' },
 ];
 
 const CYCLE_MS = 3800;
@@ -44,14 +58,14 @@ export function WorkspacePreview() {
   return (
     <section
       id="workspace-preview"
-      className="relative scroll-mt-14 overflow-hidden bg-gradient-to-b from-notion-blue-bg/60 via-notion-purple-bg/40 to-white py-24"
+      className="relative scroll-mt-16 overflow-hidden bg-gradient-to-b from-surface-soft to-white py-24"
     >
       <div className="mx-auto max-w-6xl px-6">
         <SectionHeading
-          eyebrow="Workspace"
+          eyebrow="Product tour"
           tone="bg-notion-orange-bg text-notion-orange-fg"
-          title="Built for real document workflows."
-          description="Upload, inspect, audit, and query documents in a dedicated full-screen workspace."
+          title="One workspace for the whole document."
+          description="Follow one invoice through every step: extract it, ask about it, audit it, and let agents finish the review."
         />
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
@@ -138,15 +152,15 @@ export function WorkspacePreview() {
                   </div>
                   <p className="mt-0.5 text-[11px] text-ink-faint">PDF · 420 KB · 2 pages · 48 evidence spans</p>
                 </div>
-                <div className="flex gap-1 text-[11px]">
-                  {(['overview', 'audit', 'ai'] as const).map((tabId) => (
+                <div className="flex flex-wrap gap-1 text-[11px]">
+                  {TABS.map((tab) => (
                     <span
-                      key={tabId}
+                      key={tab.id}
                       className={`rounded-md px-2 py-1 font-medium ${
-                        current.id === tabId ? 'bg-brand text-white' : 'bg-white text-ink-muted ring-1 ring-surface-line'
+                        current.id === tab.step ? 'bg-brand text-white' : 'bg-white text-ink-muted ring-1 ring-surface-line'
                       }`}
                     >
-                      {tabId === 'overview' ? 'Overview' : tabId === 'audit' ? 'Audit' : 'Ask AI'}
+                      {tab.label}
                     </span>
                   ))}
                 </div>
@@ -192,7 +206,7 @@ export function WorkspacePreview() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between rounded-xl bg-notion-green-bg px-3.5 py-2.5 text-xs text-notion-green-fg">
                       <span className="font-semibold">Pass · 7/7 checks passed</span>
-                      <span className="text-[11px] opacity-80">Invoice – AP audit v2</span>
+                      <span className="text-[11px] opacity-80">Invoice audit template</span>
                     </div>
                     <div className="overflow-hidden rounded-xl border border-surface-line bg-white text-xs">
                       {[
@@ -208,6 +222,40 @@ export function WorkspacePreview() {
                           </span>
                           <span className="text-[10px] text-ink-faint">{row.page}</span>
                           <span className="text-[11px] font-medium text-notion-green-fg">✓ Valid</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : current.id === 'agents' ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between rounded-xl border border-surface-line bg-white px-3.5 py-2.5 text-xs">
+                      <span className="font-semibold text-ink-strong">Full Document Audit</span>
+                      <span className="rounded-full bg-notion-yellow-bg px-2 py-0.5 text-[10px] font-medium text-[#89632a]">waiting_approval</span>
+                    </div>
+                    <div className="space-y-1.5 rounded-xl border border-surface-line bg-white p-3.5">
+                      {[
+                        { label: 'Document understanding', state: 'done' },
+                        { label: 'Classify · Extract · Anomaly (parallel)', state: 'done' },
+                        { label: 'Completeness & consistency', state: 'done' },
+                        { label: 'Human approval', state: 'waiting' },
+                        { label: 'Compile audit findings', state: 'next' },
+                      ].map((row) => (
+                        <div key={row.label} className="flex items-center gap-2.5 text-[11px]">
+                          <span
+                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
+                              row.state === 'done'
+                                ? 'bg-notion-green-fg text-white'
+                                : row.state === 'waiting'
+                                  ? 'animate-pulse bg-notion-yellow-fg text-white'
+                                  : 'bg-surface-line text-ink-faint'
+                            }`}
+                          >
+                            {row.state === 'done' ? '✓' : ''}
+                          </span>
+                          <span className={row.state === 'next' ? 'text-ink-faint' : 'text-ink'}>{row.label}</span>
+                          {row.state === 'waiting' && (
+                            <span className="ml-auto rounded-md bg-notion-green-fg px-2 py-0.5 text-[10px] font-medium text-white">Approve</span>
+                          )}
                         </div>
                       ))}
                     </div>

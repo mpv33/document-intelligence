@@ -1,5 +1,6 @@
 import { aiPaths } from './ai.paths';
 import { auditPaths } from './audit.paths';
+import { developerPaths, developerSchemas } from './developer.paths';
 import { documentPaths } from './documents.paths';
 import { jobPaths } from './jobs.paths';
 import { openApiSchemas } from './schemas';
@@ -17,6 +18,12 @@ Upload documents, run the 8-stage normalization pipeline, execute grounded Gener
 6. **Configure an Audit** — Start from \`GET /audit/templates\`, then \`POST /audit/configs\` with the fields to extract and the rules to run. \`PUT /audit/configs/{id}\` saves a new version; \`GET /audit/configs/{id}/versions\` shows the history.
 7. **Run the Audit** — \`POST /audit/runs\` with \`documentId\` and \`configId\`. Deterministic rule findings have \`source: "rule"\`; AI-assisted findings have \`source: "ai"\`. Each finding has a severity, explanation, evidence IDs, and review status. The run stores the config snapshot and rule versions it used.
 8. **Review Findings** — \`PATCH /audit/runs/{id}/findings/{findingId}\` to confirm, dismiss, or resolve a finding. The outcome is recomputed and the change is added to the run's history (\`GET /audit/runs?documentId={id}\`).
+
+### Authentication
+- **API keys:** send \`Authorization: Bearer dik_live_…\` or \`X-API-Key: dik_live_…\`. Scopes: \`read\` (GET), \`write\` (POST/PUT/PATCH/DELETE), \`admin\` (key management and developer routes).
+- **Platform super admin key:** the operator's \`PLATFORM_SUPER_ADMIN_KEY\`, sent as \`X-Admin-Token\` or \`Authorization: Bearer\`. It can manage keys, webhooks, and orgs platform-wide and has every scope.
+- **Rate limits:** each key (or client IP when unauthenticated) gets a per-minute budget. Responses include \`X-RateLimit-Limit\` and \`X-RateLimit-Remaining\`. Over the limit you get \`429\` with \`Retry-After\`.
+- **Webhooks:** verify \`DI-Signature\` on every delivery. See \`POST /webhooks\`.
 
 ### Conventions
 - **Envelope:** Every JSON response is \`{ "success": true, "data": ... }\` or \`{ "success": false, "error": { "code", "message", "details?" } }\`.
@@ -53,6 +60,14 @@ export const openApiSpec = {
       name: 'Audit',
       description: 'Step 6–8 — Versioned audit configs, deterministic and AI-assisted rule runs, evidence-linked findings, and human review.',
     },
+    {
+      name: 'Developer Platform',
+      description: 'API keys with scopes, rotation and revocation, per-key usage metering, and credential introspection.',
+    },
+    {
+      name: 'Webhooks',
+      description: 'Signed event delivery with retries. Events: document.processed, document.failed, audit.completed, agent.run.*.',
+    },
   ],
   paths: {
     ...systemPaths,
@@ -60,9 +75,14 @@ export const openApiSpec = {
     ...jobPaths,
     ...aiPaths,
     ...auditPaths,
+    ...developerPaths,
   },
   components: {
-    schemas: openApiSchemas,
+    securitySchemes: {
+      ApiKey: { type: 'http', scheme: 'bearer', description: 'API key (`dik_live_…`) as a Bearer token, or send it in `X-API-Key`.' },
+      AdminToken: { type: 'apiKey', in: 'header', name: 'X-Admin-Token', description: 'Platform super admin key (`PLATFORM_SUPER_ADMIN_KEY`).' },
+    },
+    schemas: { ...openApiSchemas, ...developerSchemas },
   },
 };
 

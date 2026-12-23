@@ -25,6 +25,10 @@ export function apiPath(path: string): string {
   return `${API}${path}`;
 }
 
+function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(input, { ...init, credentials: 'include' });
+}
+
 type ApiFailure = {
   success: false;
   error: { message: string; details?: { issues?: Array<{ path: string; message: string }> } };
@@ -58,12 +62,12 @@ export function originalFileUrl(id: string, download = false): string {
 }
 
 export async function isOriginalAvailable(id: string): Promise<boolean> {
-  const response = await fetch(originalFileUrl(id), { method: 'HEAD' });
+  const response = await apiFetch(originalFileUrl(id), { method: 'HEAD' });
   return response.ok;
 }
 
 export async function verifyDocument(id: string): Promise<IntegrityReport> {
-  const response = await fetch(apiPath(`/documents/${id}/verify`));
+  const response = await apiFetch(apiPath(`/documents/${id}/verify`));
   return parseResponse<IntegrityReport>(response);
 }
 
@@ -74,55 +78,55 @@ export interface ApiHealth {
 }
 
 export async function getHealth(): Promise<ApiHealth> {
-  const response = await fetch(apiPath('/health'));
+  const response = await apiFetch(apiPath('/health'));
   return parseResponse<ApiHealth>(response);
 }
 
 export async function listDocuments(): Promise<DocumentRecord[]> {
-  const response = await fetch(apiPath('/documents'));
+  const response = await apiFetch(apiPath('/documents'));
   return parseResponse<DocumentRecord[]>(response);
 }
 
 export async function uploadDocument(file: File): Promise<DocumentRecord> {
   const body = new FormData();
   body.append('file', file);
-  const response = await fetch(apiPath('/documents'), { method: 'POST', body });
+  const response = await apiFetch(apiPath('/documents'), { method: 'POST', body });
   return parseResponse<DocumentRecord>(response);
 }
 
 export async function getDocument(id: string): Promise<DocumentRecord> {
-  const response = await fetch(apiPath(`/documents/${id}`));
+  const response = await apiFetch(apiPath(`/documents/${id}`));
   return parseResponse<DocumentRecord>(response);
 }
 
 export async function getDocumentResult(id: string): Promise<NormalizedDocument> {
-  const response = await fetch(apiPath(`/documents/${id}/result`));
+  const response = await apiFetch(apiPath(`/documents/${id}/result`));
   return parseResponse<NormalizedDocument>(response);
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  const response = await fetch(apiPath(`/documents/${id}`), { method: 'DELETE' });
+  const response = await apiFetch(apiPath(`/documents/${id}`), { method: 'DELETE' });
   await parseResponse(response);
 }
 
 export async function reprocessDocument(id: string): Promise<JobRecord> {
-  const response = await fetch(apiPath(`/documents/${id}/reprocess`), { method: 'POST' });
+  const response = await apiFetch(apiPath(`/documents/${id}/reprocess`), { method: 'POST' });
   return parseResponse<JobRecord>(response);
 }
 
 export async function listJobs(documentId?: string): Promise<JobRecord[]> {
   const query = documentId ? `?documentId=${encodeURIComponent(documentId)}` : '';
-  const response = await fetch(apiPath(`/jobs${query}`));
+  const response = await apiFetch(apiPath(`/jobs${query}`));
   return parseResponse<JobRecord[]>(response);
 }
 
 export async function retryJob(jobId: string): Promise<JobRecord> {
-  const response = await fetch(apiPath(`/jobs/${jobId}/retry`), { method: 'POST' });
+  const response = await apiFetch(apiPath(`/jobs/${jobId}/retry`), { method: 'POST' });
   return parseResponse<JobRecord>(response);
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(apiPath(path), {
+  const response = await apiFetch(apiPath(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -155,7 +159,7 @@ export function aiCompare(documentIds: string[], focus?: string): Promise<AiResu
 }
 
 async function sendJson<T>(method: 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
-  const response = await fetch(apiPath(path), {
+  const response = await apiFetch(apiPath(path), {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -164,11 +168,11 @@ async function sendJson<T>(method: 'PUT' | 'PATCH', path: string, body: unknown)
 }
 
 export async function listAuditTemplates(): Promise<AuditTemplate[]> {
-  return parseResponse<AuditTemplate[]>(await fetch(apiPath('/audit/templates')));
+  return parseResponse<AuditTemplate[]>(await apiFetch(apiPath('/audit/templates')));
 }
 
 export async function listAuditConfigs(): Promise<AuditConfig[]> {
-  return parseResponse<AuditConfig[]>(await fetch(apiPath('/audit/configs?limit=200')));
+  return parseResponse<AuditConfig[]>(await apiFetch(apiPath('/audit/configs?limit=200')));
 }
 
 export function createAuditConfig(input: unknown): Promise<AuditConfig> {
@@ -184,11 +188,11 @@ export function runAudit(documentId: string, configId: string, skipAi: boolean):
 }
 
 export async function deleteAuditConfig(id: string): Promise<void> {
-  await parseResponse(await fetch(apiPath(`/audit/configs/${encodeURIComponent(id)}`), { method: 'DELETE' }));
+  await parseResponse(await apiFetch(apiPath(`/audit/configs/${encodeURIComponent(id)}`), { method: 'DELETE' }));
 }
 
 export async function listAuditRuns(documentId: string): Promise<AuditRun[]> {
-  return parseResponse<AuditRun[]>(await fetch(apiPath(`/audit/runs?documentId=${encodeURIComponent(documentId)}&limit=20`)));
+  return parseResponse<AuditRun[]>(await apiFetch(apiPath(`/audit/runs?documentId=${encodeURIComponent(documentId)}&limit=20`)));
 }
 
 export function reviewAuditFinding(
@@ -198,3 +202,27 @@ export function reviewAuditFinding(
 ): Promise<AuditRun> {
   return sendJson('PATCH', `/audit/runs/${runId}/findings/${encodeURIComponent(findingId)}`, review);
 }
+
+export async function listAgentWorkflows(): Promise<import('./types').AgentWorkflowDefinition[]> {
+  return parseResponse(await apiFetch(apiPath('/agents/workflows')));
+}
+
+export async function listAgentRuns(documentId: string): Promise<import('./types').AgentWorkflowRun[]> {
+  return parseResponse(await apiFetch(apiPath(`/agents/runs?documentId=${encodeURIComponent(documentId)}`)));
+}
+
+export function startAgentRun(documentId: string, workflowId: string): Promise<import('./types').AgentWorkflowRun> {
+  return postJson('/agents/runs', { documentId, workflowId });
+}
+
+export function approveAgentRun(
+  runId: string,
+  payload: { approved: boolean; reviewer?: string; note?: string },
+): Promise<import('./types').AgentWorkflowRun> {
+  return postJson(`/agents/runs/${encodeURIComponent(runId)}/approve`, payload);
+}
+
+export function cancelAgentRun(runId: string): Promise<import('./types').AgentWorkflowRun> {
+  return postJson(`/agents/runs/${encodeURIComponent(runId)}/cancel`, {});
+}
+

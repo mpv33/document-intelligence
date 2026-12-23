@@ -1,84 +1,186 @@
-import { apiPath } from '../api';
-import { ArrowRightIcon } from './icons';
-import { SectionHeading } from './Section';
+import { useState, type ReactNode } from 'react';
+import { ArrowRightIcon, BracesIcon, LinkIcon, ScanIcon, SearchIcon } from './icons';
+import { GradientText, SectionHeading } from './Section';
 
-const ENDPOINTS: Array<{ method: string; path: string; tone: string }> = [
-  { method: 'POST', path: '/documents', tone: 'bg-notion-green-bg text-notion-green-fg' },
-  { method: 'GET', path: '/documents/:id', tone: 'bg-notion-blue-bg text-notion-blue-fg' },
-  { method: 'GET', path: '/documents/:id/result', tone: 'bg-notion-blue-bg text-notion-blue-fg' },
-  { method: 'POST', path: '/ai/documents/:id/qa', tone: 'bg-notion-green-bg text-notion-green-fg' },
-  { method: 'POST', path: '/audit/runs', tone: 'bg-notion-green-bg text-notion-green-fg' },
-  { method: 'DELETE', path: '/documents/:id', tone: 'bg-notion-red-bg text-notion-red-fg' },
+const PILLARS: Array<{ title: string; body: string; icon: ReactNode; tone: string }> = [
+  {
+    title: 'Scoped API keys',
+    body: 'Read, write, and admin scopes with rotation, rate limits, and usage metering.',
+    icon: <SearchIcon className="h-4 w-4" />,
+    tone: 'bg-notion-blue-fg',
+  },
+  {
+    title: 'Signed webhooks',
+    body: 'HMAC-signed events with retries and a delivery log for every endpoint.',
+    icon: <LinkIcon className="h-4 w-4" />,
+    tone: 'bg-notion-green-fg',
+  },
+  {
+    title: 'TypeScript SDK',
+    body: 'A typed client with retries, typed errors, and helpers that wait for results.',
+    icon: <BracesIcon className="h-4 w-4" />,
+    tone: 'bg-notion-orange-fg',
+  },
+  {
+    title: 'MCP server',
+    body: '13 tools so AI assistants can upload, ask, audit, and run agents.',
+    icon: <ScanIcon className="h-4 w-4" />,
+    tone: 'bg-notion-purple-fg',
+  },
+];
+
+const K = ({ children }: { children: ReactNode }) => <span className="text-[#7cc4fa]">{children}</span>;
+const S = ({ children }: { children: ReactNode }) => <span className="text-[#f3c87b]">{children}</span>;
+const C = ({ children }: { children: ReactNode }) => <span className="text-white/40">{children}</span>;
+
+type SnippetId = 'curl' | 'sdk' | 'mcp' | 'webhook';
+
+const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactNode }> = [
+  {
+    id: 'curl',
+    label: 'cURL',
+    file: 'terminal',
+    code: (
+      <>
+        <C># Upload a document</C>
+        {'\n'}
+        <K>curl</K> -H <S>"Authorization: Bearer $DI_API_KEY"</S> \{'\n'}
+        {'  '}-F <S>"file=@invoice.pdf"</S> localhost:3001/api/v1/documents{'\n\n'}
+        <C># Start an agent workflow</C>
+        {'\n'}
+        <K>curl</K> -X POST localhost:3001/api/v1/agents/runs \{'\n'}
+        {'  '}-H <S>"Authorization: Bearer $DI_API_KEY"</S> \{'\n'}
+        {'  '}-d <S>'{'{'}"documentId":"doc_3f1c","workflowId":"full-document-audit"{'}'}'</S>
+      </>
+    ),
+  },
+  {
+    id: 'sdk',
+    label: 'SDK',
+    file: 'review.ts',
+    code: (
+      <>
+        <K>import</K> {'{ DocumentIntelligenceClient }'} <K>from</K> <S>'document-intelligence-sdk'</S>;{'\n\n'}
+        <K>const</K> di = <K>new</K> DocumentIntelligenceClient({'{'} baseUrl, apiKey {'}'});{'\n\n'}
+        <K>const</K> doc = <K>await</K> di.documents.upload(file, <S>'invoice.pdf'</S>);{'\n'}
+        <K>await</K> di.documents.waitForDocument(doc.id);{'\n\n'}
+        <K>const</K> run = <K>await</K> di.agents.start({'{'}{'\n'}
+        {'  '}documentId: doc.id,{'\n'}
+        {'  '}workflowId: <S>'full-document-audit'</S>,{'\n'}
+        {'}'});
+      </>
+    ),
+  },
+  {
+    id: 'mcp',
+    label: 'MCP',
+    file: 'mcp.json',
+    code: (
+      <>
+        {'{\n  '}
+        <S>"mcpServers"</S>: {'{\n    '}
+        <S>"document-intelligence"</S>: {'{\n      '}
+        <S>"command"</S>: <S>"node"</S>,{'\n      '}
+        <S>"args"</S>: [<S>"apps/mcp-server/dist/index.js"</S>],{'\n      '}
+        <S>"env"</S>: {'{ '}
+        <S>"DI_API_KEY"</S>: <S>"dik_live_…"</S>
+        {' }\n    }\n  }\n}'}
+      </>
+    ),
+  },
+  {
+    id: 'webhook',
+    label: 'Webhooks',
+    file: 'webhook.ts',
+    code: (
+      <>
+        <K>import</K> {'{ verifyWebhookSignature }'} <K>from</K> <S>'document-intelligence-sdk'</S>;{'\n\n'}
+        <C>{'// DI-Event: document.processed | audit.completed | agent.run.*'}</C>
+        {'\n'}
+        <K>const</K> result = verifyWebhookSignature({'\n'}
+        {'  '}webhookSecret,{'\n'}
+        {'  '}rawBody,{'\n'}
+        {'  '}req.headers[<S>'di-signature'</S>],{'\n'}
+        );{'\n'}
+        <K>if</K> (!result.valid) <K>return</K> res.status(<span className="text-[#f3a56b]">401</span>).end();
+      </>
+    ),
+  },
 ];
 
 export function Developers() {
+  const [active, setActive] = useState<SnippetId>('sdk');
+  const snippet = SNIPPETS.find((s) => s.id === active) ?? SNIPPETS[0]!;
+
   return (
-    <section id="developers" className="scroll-mt-14 py-24">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-2">
+    <section id="developers" className="scroll-mt-16 py-24">
+      <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <div>
           <SectionHeading
             align="left"
-            eyebrow="Developers"
+            eyebrow="Step 05 · Integrate"
             tone="bg-notion-green-bg text-notion-green-fg"
-            title="API first. One call to start."
-            description="Everything in the workspace is available over REST."
+            title={
+              <>
+                Plug it into <GradientText>your stack</GradientText>.
+              </>
+            }
+            description="Everything in the workspace is also an API call, with the tools to run it in production."
           />
-          <ul className="mt-8 space-y-2">
-            {ENDPOINTS.map((endpoint) => (
-              <li
-                key={`${endpoint.method}-${endpoint.path}`}
-                className="flex items-center gap-3 rounded-lg border border-surface-line bg-white px-3 py-2.5"
-              >
-                <span className={`w-16 shrink-0 rounded px-1.5 py-0.5 text-center font-mono text-[11px] font-semibold ${endpoint.tone}`}>
-                  {endpoint.method}
+
+          <div className="mt-8 grid gap-5 sm:grid-cols-2">
+            {PILLARS.map((pillar) => (
+              <div key={pillar.title} className="flex gap-3">
+                <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white ${pillar.tone}`}>
+                  {pillar.icon}
                 </span>
-                <code className="font-mono text-[13px] text-ink-strong">/api/v1{endpoint.path}</code>
-              </li>
+                <div>
+                  <p className="text-sm font-semibold text-ink-strong">{pillar.title}</p>
+                  <p className="mt-0.5 text-sm leading-6 text-ink-muted">{pillar.body}</p>
+                </div>
+              </div>
             ))}
-          </ul>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <a
-              href={apiPath('/docs')}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-ink-strong px-4 py-2 text-xs font-semibold text-white transition hover:bg-ink"
+              href="/developer"
+              className="inline-flex items-center gap-2 rounded-lg bg-ink-strong px-4 py-2 text-sm font-medium text-white transition hover:bg-ink"
             >
-              Open Swagger Docs
-              <ArrowRightIcon className="h-3.5 w-3.5" />
+              Get an API key
+              <ArrowRightIcon className="h-4 w-4" />
             </a>
             <a
-              href={apiPath('/openapi.json')}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center rounded-lg border border-surface-line bg-white px-4 py-2 text-xs font-medium text-ink transition hover:bg-surface-sidebar"
+              href="/developers"
+              className="inline-flex items-center rounded-lg border border-surface-line bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-surface-sidebar"
             >
-              OpenAPI JSON
+              See real use cases
             </a>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-gradient-to-br from-[#2383e2] via-[#9065b0] to-[#d9730d] p-[2px] shadow-window">
+        <div className="rounded-2xl bg-gradient-to-br from-[#2383e2] via-[#9065b0] to-[#0f7b6c] p-[2px] shadow-window">
           <div className="overflow-hidden rounded-[14px] bg-[#1f1f1e]">
-            <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
-              <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
-              <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
-              <span className="ml-2 font-mono text-xs text-white/40">terminal</span>
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-3 py-2">
+              <div className="flex gap-1" role="tablist" aria-label="Code examples">
+                {SNIPPETS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={s.id === active}
+                    onClick={() => setActive(s.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                      s.id === active ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white/80'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <span className="hidden font-mono text-[11px] text-white/35 sm:inline">{snippet.file}</span>
             </div>
-            <pre className="overflow-x-auto p-5 font-mono text-[12.5px] leading-6 text-white/80">
-              <span className="text-white/40"># Upload</span>
-              {'\n'}
-              <span className="text-[#7cc4fa]">curl</span> -F <span className="text-[#f3c87b]">"file=@invoice.pdf"</span>{' '}
-              localhost:3001/api/v1/documents{'\n\n'}
-              <span className="text-white/40"># 201 Created</span>
-              {'\n{ '}
-              <span className="text-[#c9a7f0]">"id"</span>: <span className="text-[#f3c87b]">"doc_3f1c…"</span>,{' '}
-              <span className="text-[#c9a7f0]">"status"</span>: <span className="text-[#8fd18b]">"queued"</span>
-              {' }\n\n'}
-              <span className="text-white/40"># Fetch the result</span>
-              {'\n'}
-              <span className="text-[#7cc4fa]">curl</span> localhost:3001/api/v1/documents/doc_3f1c…/result
-            </pre>
+            <pre className="min-h-[260px] overflow-x-auto p-5 font-mono text-[12.5px] leading-6 text-white/80">{snippet.code}</pre>
           </div>
         </div>
       </div>

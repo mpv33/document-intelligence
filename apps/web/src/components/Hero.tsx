@@ -1,15 +1,12 @@
 import type { ReactNode } from 'react';
-import { ArrowRightIcon, ChevronRightIcon, DocumentIcon, LinkIcon, ScanIcon, TableIcon } from './icons';
+import { ArrowRightIcon, ChevronRightIcon, DocumentIcon, LinkIcon, ScanIcon, SearchIcon } from './icons';
 import { GradientText } from './Section';
 
-const FORMATS: Array<{ label: string; tone: string }> = [
-  { label: 'PDF', tone: 'bg-notion-red-bg text-notion-red-fg' },
-  { label: 'DOCX', tone: 'bg-notion-blue-bg text-notion-blue-fg' },
-  { label: 'PNG', tone: 'bg-notion-green-bg text-notion-green-fg' },
-  { label: 'JPEG', tone: 'bg-notion-orange-bg text-notion-orange-fg' },
-  { label: 'WebP', tone: 'bg-notion-purple-bg text-notion-purple-fg' },
-  { label: 'TIFF', tone: 'bg-notion-pink-bg text-notion-pink-fg' },
-  { label: 'GIF', tone: 'bg-notion-yellow-bg text-notion-yellow-fg' },
+const STATS: Array<{ value: string; label: string }> = [
+  { value: '7', label: 'file formats' },
+  { value: '8-stage', label: 'extraction pipeline' },
+  { value: '7', label: 'specialist agents' },
+  { value: '13', label: 'MCP tools' },
 ];
 
 export function Hero() {
@@ -25,13 +22,13 @@ export function Hero() {
 
       <div className="relative mx-auto max-w-6xl px-6 pb-24 pt-16 text-center md:pt-24">
         <a
-          href="/workspace"
+          href="#agents"
           className="inline-flex items-center gap-2 rounded-full border border-surface-line bg-white/80 px-3 py-1 text-xs text-ink shadow-card backdrop-blur transition hover:bg-white"
         >
           <span className="rounded-full bg-gradient-to-r from-[#2383e2] to-[#9065b0] px-2 py-0.5 font-semibold text-white">
             New
           </span>
-          Configurable audits are live
+          Agent workflows and the developer platform are live
           <ChevronRightIcon className="h-3.5 w-3.5 text-ink-faint" />
         </a>
 
@@ -39,13 +36,14 @@ export function Hero() {
           Documents in.
           <br />
           <span className="font-serif font-medium italic">
-            <GradientText>Structured data</GradientText>
+            <GradientText>Decisions</GradientText>
           </span>{' '}
           out.
         </h1>
 
-        <p className="mx-auto mt-6 max-w-xl text-lg leading-8 text-ink-muted md:text-xl">
-          Upload a PDF, Word file, or scan. Get clean, traceable JSON in seconds.
+        <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-ink-muted md:text-xl">
+          Extract, understand, audit, and automate any document, then send the results straight to your systems. Every
+          answer links back to the page it came from.
         </p>
 
         <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -57,20 +55,21 @@ export function Hero() {
             <ArrowRightIcon className="h-4 w-4" />
           </a>
           <a
-            href="#how-it-works"
+            href="#developers"
             className="inline-flex items-center gap-2 rounded-lg border border-surface-line bg-white px-5 py-2.5 text-[15px] font-medium text-ink transition hover:bg-surface-sidebar"
           >
-            See how it works
+            Explore the API
           </a>
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-1.5">
-          {FORMATS.map((format) => (
-            <span key={format.label} className={`rounded-md px-2 py-0.5 font-mono text-[11px] font-medium ${format.tone}`}>
-              {format.label}
-            </span>
+        <ul className="mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-ink-muted">
+          {STATS.map((stat) => (
+            <li key={stat.label} className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-ink-strong">{stat.value}</span>
+              {stat.label}
+            </li>
           ))}
-        </div>
+        </ul>
 
         <HeroPreview />
       </div>
@@ -101,17 +100,17 @@ function HeroPreview() {
     <div className="relative mx-auto mt-16 max-w-5xl text-left">
       <FloatingChip
         className="-left-10 top-16"
-        icon={<ScanIcon className="h-4 w-4" />}
-        title="OCR applied"
-        value="1 scanned page"
-        tone="bg-notion-purple-fg"
+        icon={<SearchIcon className="h-4 w-4" />}
+        title="Audit"
+        value="7/7 checks passed"
+        tone="bg-notion-green-fg"
       />
       <FloatingChip
         className="-right-10 top-40"
-        icon={<TableIcon className="h-4 w-4" />}
-        title="Tables found"
-        value="2 tables · 12 cells"
-        tone="bg-notion-green-fg"
+        icon={<ScanIcon className="h-4 w-4" />}
+        title="Agent run"
+        value="Awaiting approval"
+        tone="bg-notion-purple-fg"
       />
       <FloatingChip
         className="-bottom-6 left-1/3"

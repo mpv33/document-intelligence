@@ -7,7 +7,7 @@
 | `npm run setup` | Install and build packages |
 | `npm run dev` | Run API (:3001) and web (:5173) |
 | `npm run dev:api` / `dev:web` | Run one side only |
-| `npm test` | Run all tests (112) |
+| `npm test` | Run all tests (163) |
 | `npm run build` | Build packages, API, web |
 
 | Test file | Covers |
@@ -24,28 +24,40 @@
 | `tests/unit/ai-eval.test.ts` | Evaluation cases: classification accuracy on fixtures, fact vs. inference, evidence grounding |
 | `tests/unit/audit-engine.test.ts` | Audit engine: value parsing, config validation, templates, every rule type, conditions, evidence links, reproducibility, AI findings, error → `incomplete`, review, rule versioning |
 | `tests/api/audit.api.test.ts` | Audit routes: templates, config create/update/versions/conflict, runs with AI, deterministic runs, pinned versions, review and history, 404/409, runs kept after config delete, AI provider failure → `incomplete`, OpenAPI paths |
+| `tests/unit/agent-engine.test.ts` | Agent engine: sequential/parallel steps, retries, approval checkpoint pause/resume, rejection, cancellation |
+| `tests/unit/webhook-engine.test.ts` | Webhook engine: HMAC signing/verification, tamper/secret/replay rejection, SSRF URL policy |
+| `tests/api/developer.api.test.ts` | Developer platform: API key auth, scopes, rotation, revocation, usage metering, rate limiting (`429`), signed webhook delivery & retries |
+| `tests/sdk/sdk.test.ts` | SDK end-to-end against live API: upload, `waitForDocument`, error handling, retries, key rotation, signed webhook receipt |
+| `tests/mcp/mcp.test.ts` | MCP server over in-memory transport: tool listing, read-only mode, scope enforcement, upload & read |
 
 API tests use in-memory repositories and storage, so they need no database. `FlakyFileStorage` simulates storage outages for retry tests. Fixtures are generated in memory (`tests/helpers.ts`).
 
 ## Configuration and Logging
 
-Only secrets come from the environment (`MONGO_URI`, optional `OPENAI_API_KEY`). Everything else is in `apps/api/src/config.ts`.
+Only secrets come from the environment (`MONGO_URI`, optional `OPENAI_API_KEY`). Everything else is in `apps/api/src/config/index.ts`.
 
 | Setting | Source | Value |
 |---|---|---|
 | `mongoUri` | `MONGO_URI` (or `DATABASE_URL`) | MongoDB Atlas URI |
 | `port` | `PORT` if the host sets it | `3001` |
-| `corsOrigin` | `config.ts` | `'*'` (restrict before production use) |
-| `maxSizeBytes` | `config.ts` | 5 MB |
-| `ocrEnabled` | `config.ts` | `true` |
-| `logLevel` | `config.ts` (`LOG_LEVEL` overrides) | `info` |
-| `workerPollMs` | `config.ts` | `500` (local poll interval) |
-| `jobMaxAttempts` | `config.ts` | `3` |
-| `jobRetryBaseMs` | `config.ts` | `1000` (doubles each attempt) |
-| `jobLeaseMs` | `config.ts` | `120000` |
+| `corsOrigin` | `config/index.ts` | `'*'` (restrict before production use) |
+| `maxSizeBytes` | `config/index.ts` | 5 MB |
+| `ocrEnabled` | `config/index.ts` | `true` |
+| `logLevel` | `config/index.ts` (`LOG_LEVEL` overrides) | `info` |
+| `workerPollMs` | `config/index.ts` | `500` (local poll interval) |
+| `jobMaxAttempts` | `config/index.ts` | `3` |
+| `jobRetryBaseMs` | `config/index.ts` | `1000` (doubles each attempt) |
+| `jobLeaseMs` | `config/index.ts` | `120000` |
 | `openaiApiKey` | `OPENAI_API_KEY` (optional) | Unset → `MockAiProvider`; set → `OpenAiAgentsProvider` |
-| `aiModel` | `config.ts` | `gpt-4o-mini` |
-| `aiMaxRetries` | `config.ts` | `2` |
+| `aiModel` | `config/index.ts` | `gpt-4o-mini` |
+| `aiMaxRetries` | `config/index.ts` | `2` |
+| `authEnabled` | `config/index.ts` | `true` (every `/api/v1/*` route except health, docs, and auth requires an API key or sign-in) |
+| `platformSuperAdminKey` | `PLATFORM_SUPER_ADMIN_KEY` (`.env`) | `''` (unset disables `/api/v1/admin/*` and the Platform admin tab) |
+| `jwtSecret` | derived from `PLATFORM_SUPER_ADMIN_KEY` | `di-local-dev-jwt-secret` when the key is unset |
+| `rateLimitPerMinute` | `config/index.ts` | `120` |
+| `webhookAllowPrivateNetworks` | `config/index.ts` | `false` (loopback and private webhook URLs are always blocked) |
+
+Only `PLATFORM_SUPER_ADMIN_KEY` is read from `.env` for these settings. The super admin key is sent as the `X-Admin-Token` header.
 
 Web: `VITE_API_URL` sets the API origin. `apps/web/.env.development` points it at `http://localhost:3001`; on Vercel it is unset, so calls go to the same domain.
 
@@ -59,7 +71,7 @@ One Vercel project serves both apps (`vercel.json`):
 - `/api/*` is rewritten to `api/index.ts`, which boots the Express app once and reuses the MongoDB connection across warm invocations.
 - Function limits: 60 s max duration, 1024 MB memory.
 - Set `MONGO_URI` in Vercel project settings and allow `0.0.0.0/0` in Atlas Network Access.
-- Optional: set `OPENAI_API_KEY` to use the live model instead of the mock provider.
+- Optional: set `OPENAI_API_KEY` to use the live model instead of the mock provider, and `PLATFORM_SUPER_ADMIN_KEY` to enable `/api/v1/admin/*` and the operator admin view.
 
 ## Limits
 
@@ -72,4 +84,4 @@ One Vercel project serves both apps (`vercel.json`):
 - AI calls run inside the request and count against the function time limit. Long documents are truncated in prompts.
 - An audit run makes one AI extraction call plus one call per `ai_anomaly` rule, one after another. A live invoice audit took about 13 s, so configs with many AI rules can approach the 60 s limit on Vercel.
 - AI-extracted field values can differ between runs, so audit results are reproducible only for the same field values. AI anomaly findings can be wrong; they start as `open` for human review.
-- There is no authentication yet. Anyone with API access can edit audit configs, and `reviewer` is a free-text name.
+- Anonymous `/api/v1` calls are rejected with `401` (`authEnabled` is `true` in `config/index.ts`). Documents created before tenancy have no `orgId`, so only the platform super admin key can see them. Rate-limit counters and webhook retry timers are in-process; multi-instance or serverless deployments need a shared store/queue for durable retries. Webhook URL checks inspect literal hosts only (no DNS rebinding protection).

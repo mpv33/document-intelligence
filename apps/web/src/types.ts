@@ -1,3 +1,11 @@
+export type {
+  AuthSession,
+  OrgInvite,
+  OrgMemberSummary,
+  OrgRole,
+  PlatformAdminOverview,
+} from 'shared-types';
+
 export type ProcessingStatus = 'queued' | 'processing' | 'completed' | 'partial' | 'failed';
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
@@ -101,6 +109,8 @@ export interface NormalizedDocument {
 
 export interface DocumentRecord {
   id: string;
+  orgId?: string;
+  uploadedBy?: string;
   filename: string;
   mimeType: string;
   sizeBytes: number;
@@ -252,6 +262,142 @@ export interface AuditRun {
     note?: string;
   }>;
   durationMs: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentWorkflowDefinition {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  steps: Array<{
+    id: string;
+    name: string;
+    type: 'agent' | 'parallel' | 'checkpoint' | 'condition';
+    agent?: string;
+    approvalMessage?: string;
+  }>;
+}
+
+export interface AgentToolCallTrace {
+  tool: string;
+  status: 'succeeded' | 'failed';
+  durationMs: number;
+  inputSummary?: Record<string, unknown>;
+  outputRef?: string;
+  error?: string;
+}
+
+export interface AgentStepTrace {
+  stepId: string;
+  stepName: string;
+  type: 'agent' | 'parallel' | 'checkpoint' | 'condition';
+  agent?: string;
+  status: 'pending' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'skipped' | 'cancelled';
+  attempts: number;
+  startedAt: string;
+  completedAt?: string;
+  durationMs?: number;
+  toolCalls: AgentToolCallTrace[];
+  output?: Record<string, unknown>;
+  handoffTo?: string;
+  error?: string;
+  approval?: {
+    decision: 'approved' | 'rejected';
+    reviewer?: string;
+    note?: string;
+    decidedAt: string;
+  };
+}
+
+export interface AgentWorkflowRun {
+  id: string;
+  workflowId: string;
+  workflowName: string;
+  workflowVersion: number;
+  documentId: string;
+  status: 'pending' | 'running' | 'waiting_approval' | 'completed' | 'failed' | 'cancelled';
+  currentStepId?: string;
+  state: Record<string, unknown>;
+  traces: AgentStepTrace[];
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  error?: string;
+}
+
+
+/* ---------- Developer platform ---------- */
+
+export type ApiKeyScope = 'read' | 'write' | 'admin';
+
+export interface ApiKeyRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: ApiKeyScope[];
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+  rotatedFromId?: string;
+}
+
+export interface CreatedApiKey {
+  key: string;
+  record: ApiKeyRecord;
+}
+
+export interface ApiKeyUsageDay {
+  day: string;
+  requests: number;
+  reads: number;
+  writes: number;
+  errors: number;
+}
+
+export interface ApiKeyUsage {
+  keyId: string;
+  name: string;
+  totalRequests: number;
+  days: ApiKeyUsageDay[];
+}
+
+export type PlatformEventType =
+  | 'document.processed'
+  | 'document.failed'
+  | 'audit.completed'
+  | 'agent.run.waiting_approval'
+  | 'agent.run.completed'
+  | 'agent.run.failed'
+  | 'webhook.test';
+
+export interface WebhookEndpointRecord {
+  id: string;
+  url: string;
+  events: Array<PlatformEventType | '*'>;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatedWebhookEndpoint {
+  secret: string;
+  endpoint: WebhookEndpointRecord;
+}
+
+export interface WebhookDeliveryRecord {
+  id: string;
+  endpointId: string;
+  eventId: string;
+  eventType: PlatformEventType;
+  status: 'pending' | 'succeeded' | 'failed';
+  attempts: number;
+  maxAttempts: number;
+  responseStatus?: number;
+  error?: string;
+  nextAttemptAt?: string;
   createdAt: string;
   updatedAt: string;
 }

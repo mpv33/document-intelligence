@@ -1,5 +1,5 @@
-import type { JobPatch, JobQuery, JobRecord } from '../../apps/api/src/jobs/job.model';
-import type { JobRepository } from '../../apps/api/src/jobs/job.repository';
+import type { JobPatch, JobQuery, JobRecord } from '../../apps/api/src/modules/jobs/job.model';
+import type { JobRepository } from '../../apps/api/src/modules/jobs/job.repository';
 
 /** Test double for the MongoDB job store, with the same contract. */
 export class InMemoryJobRepository implements JobRepository {

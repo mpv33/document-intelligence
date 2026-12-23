@@ -1,4 +1,4 @@
-import type { OriginalFileStorage, StoredOriginal } from '../../apps/api/src/documents/file.storage';
+import type { OriginalFileStorage, StoredOriginal } from '../../apps/api/src/modules/documents/file.storage';
 
 /** Test double for GridFS-backed original storage. */
 export class InMemoryFileStorage implements OriginalFileStorage {

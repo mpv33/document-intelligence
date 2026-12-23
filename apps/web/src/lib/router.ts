@@ -19,9 +19,19 @@ export function usePath(): string {
 export function navigate(to: string, options: { replace?: boolean } = {}) {
   if (to === window.location.pathname + window.location.search + window.location.hash) return;
   const samePath = to.split(/[?#]/)[0] === window.location.pathname;
+  const hash = to.includes('#') ? to.slice(to.indexOf('#') + 1) : '';
   window.history[options.replace ? 'replaceState' : 'pushState'](null, '', to);
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
-  if (!samePath) window.scrollTo({ top: 0 });
+  if (hash) {
+    // The target section only exists after the new route renders.
+    window.setTimeout(() => {
+      const target = document.getElementById(decodeURIComponent(hash));
+      if (target) target.scrollIntoView({ behavior: samePath ? 'smooth' : 'auto' });
+      else if (!samePath) window.scrollTo({ top: 0 });
+    }, 0);
+  } else if (!samePath) {
+    window.scrollTo({ top: 0 });
+  }
 }
 
 /**
@@ -44,9 +54,9 @@ export function useLinkInterception() {
   }, []);
 }
 
-export type WorkspaceTab = 'overview' | 'extracted' | 'ai' | 'audit' | 'jobs' | 'json';
+export type WorkspaceTab = 'overview' | 'extracted' | 'ai' | 'audit' | 'agents' | 'jobs' | 'json';
 
-export const WORKSPACE_TABS: readonly WorkspaceTab[] = ['overview', 'extracted', 'audit', 'ai', 'jobs', 'json'];
+export const WORKSPACE_TABS: readonly WorkspaceTab[] = ['overview', 'extracted', 'audit', 'agents', 'ai', 'jobs', 'json'];
 
 const LEGACY_EXTRACTED_TABS = new Set(['pages', 'text', 'tables', 'evidence']);
 

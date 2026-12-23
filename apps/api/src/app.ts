@@ -1,104 +1,107 @@
 import cors from 'cors';
-import express, { type ErrorRequestHandler, type Express } from 'express';
-import multer from 'multer';
-import { createAiRouter } from './ai/ai.routes';
-import type { AiService } from './ai/ai.service';
-import { createAuditRouter } from './audit/audit.routes';
-import type { AuditService } from './audit/audit.service';
+import express, { type Express } from 'express';
 import { apiConfig } from './config';
-import { createDocumentsRouter } from './documents/documents.routes';
-import type { DocumentsService } from './documents/documents.service';
-import { HttpError } from './http';
-import { createJobsRouter } from './jobs/jobs.routes';
-import { logger } from './logger';
+import { createPlatformAuth } from './middleware/auth.middleware';
+import { errorHandler, notFoundHandler } from './middleware/error-handler.middleware';
+import type { FixedWindowRateLimiter } from './middleware/rate-limiter';
+import { requestLogger } from './middleware/request-logger.middleware';
+import type { AccountService } from './modules/accounts/account.service';
+import { createAuthRouter } from './modules/accounts/auth.routes';
+import { createAdminRouter } from './modules/admin/admin.routes';
+import { createAgentsRouter } from './modules/agents/agent.routes';
+import type { AgentService } from './modules/agents/agent.service';
+import { createAiRouter } from './modules/ai/ai.routes';
+import type { AiService } from './modules/ai/ai.service';
+import { createAuditRouter } from './modules/audit/audit.routes';
+import type { AuditService } from './modules/audit/audit.service';
+import type { ApiKeyService } from './modules/developer/api-key.service';
+import { createDeveloperRouter } from './modules/developer/developer.routes';
+import { createDocumentsRouter } from './modules/documents/documents.routes';
+import type { DocumentsService } from './modules/documents/documents.service';
+import { createJobsRouter } from './modules/jobs/jobs.routes';
+import { createWebhooksRouter } from './modules/webhooks/webhook.routes';
+import type { WebhookService } from './modules/webhooks/webhook.service';
 import { openApiSpec, swaggerUiHtml } from './openapi';
 
-const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
-  if (error instanceof HttpError) {
-    res.status(error.status).json({
-      success: false,
-      error: { code: error.code, message: error.message, details: error.details },
-    });
-    return;
-  }
+const API_PREFIX = '/api/v1';
 
-  if (error instanceof multer.MulterError) {
-    const tooLarge = error.code === 'LIMIT_FILE_SIZE';
-    logger.warn('upload_rejected', { path: req.originalUrl, code: error.code });
-    res.status(tooLarge ? 413 : 400).json({
-      success: false,
-      error: {
-        code: tooLarge ? 'FILE_TOO_LARGE' : 'UPLOAD_ERROR',
-        message: tooLarge
-          ? `File exceeds the ${apiConfig.maxSizeBytes}-byte size limit.`
-          : error.message,
-      },
-    });
-    return;
-  }
+/** Developer-platform services. When passed, the auth gate and developer/webhook routes are mounted. */
+export interface PlatformServices {
+  keys: ApiKeyService;
+  webhooks: WebhookService;
+  limiter: FixedWindowRateLimiter;
+  accounts?: AccountService;
+  authEnabled: boolean;
+  adminToken: string;
+}
 
-  logger.error('unhandled_error', { method: req.method, path: req.originalUrl, error });
-  res.status(500).json({
-    success: false,
-    error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error.' },
-  });
-};
-
-export function createApp(documents: DocumentsService, ai?: AiService, audit?: AuditService): Express {
+export function createApp(
+  documents: DocumentsService,
+  ai?: AiService,
+  audit?: AuditService,
+  agents?: AgentService,
+  platform?: PlatformServices,
+): Express {
   const app = express();
 
-  app.use(cors({ origin: apiConfig.corsOrigin }));
+  app.use(cors({ origin: apiConfig.corsOrigin === '*' ? true : apiConfig.corsOrigin, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
+  app.use(requestLogger);
 
-  app.use((req, res, next) => {
-    const startedAt = Date.now();
-    res.on('finish', () => {
-      logger.info('http_request', {
-        method: req.method,
-        path: req.originalUrl,
-        status: res.statusCode,
-        durationMs: Date.now() - startedAt,
-      });
-    });
-    next();
-  });
+  if (platform) {
+    app.use(
+      API_PREFIX,
+      createPlatformAuth({
+        keys: platform.keys,
+        accounts: platform.accounts,
+        authEnabled: platform.authEnabled,
+        adminToken: platform.adminToken,
+        limiter: platform.limiter,
+      }),
+    );
+  }
 
-  app.get('/api/v1/health', (_req, res) => {
+  app.get(`${API_PREFIX}/health`, (_req, res) => {
     res.json({
       success: true,
       data: {
         status: 'ok',
-        milestone: 'configurable-audit-engine',
+        milestone: 'developer-platform',
         maxSizeBytes: apiConfig.maxSizeBytes,
         ...(ai ? { ai: ai.info } : {}),
       },
     });
   });
-
-  app.get('/api/v1/openapi.json', (_req, res) => {
+  app.get(`${API_PREFIX}/openapi.json`, (_req, res) => {
     res.json(openApiSpec);
   });
-
-  app.get('/api/v1/docs', (_req, res) => {
+  app.get(`${API_PREFIX}/docs`, (_req, res) => {
     res.type('html').send(swaggerUiHtml);
   });
 
-  app.use('/api/v1/documents', createDocumentsRouter(documents));
-  app.use('/api/v1/jobs', createJobsRouter(documents));
-  if (ai) {
-    app.use('/api/v1/ai', createAiRouter(ai));
+  if (platform) {
+    if (platform.accounts) {
+      app.use(API_PREFIX, createAuthRouter(platform.accounts, { adminToken: platform.adminToken }));
+      app.use(
+        API_PREFIX,
+        createAdminRouter({
+          accounts: platform.accounts,
+          documents,
+          keys: platform.keys,
+          webhooks: platform.webhooks,
+        }),
+      );
+    }
+    app.use(API_PREFIX, createDeveloperRouter(platform.keys));
+    app.use(API_PREFIX, createWebhooksRouter(platform.webhooks));
   }
-  if (audit) {
-    app.use('/api/v1/audit', createAuditRouter(audit));
-  }
+  app.use(`${API_PREFIX}/documents`, createDocumentsRouter(documents));
+  app.use(`${API_PREFIX}/jobs`, createJobsRouter(documents));
+  if (ai) app.use(`${API_PREFIX}/ai`, createAiRouter(ai));
+  if (audit) app.use(`${API_PREFIX}/audit`, createAuditRouter(audit));
+  if (agents) app.use(`${API_PREFIX}/agents`, createAgentsRouter(agents));
 
-  app.use((_req, res) => {
-    res.status(404).json({
-      success: false,
-      error: { code: 'ROUTE_NOT_FOUND', message: 'Route not found.' },
-    });
-  });
-
+  app.use(notFoundHandler);
   app.use(errorHandler);
   return app;
 }

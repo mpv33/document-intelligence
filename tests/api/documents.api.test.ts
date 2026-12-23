@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/app';
 import { apiConfig } from '../../apps/api/src/config';
-import { DocumentsService } from '../../apps/api/src/documents/documents.service';
+import { DocumentsService } from '../../apps/api/src/modules/documents/documents.service';
 import { createDocx, createTextPdf } from '../helpers';
 import { InMemoryDocumentRepository } from './in-memory-repository';
 import { InMemoryFileStorage } from './in-memory-file-storage';
@@ -71,7 +71,7 @@ describe('Documents API', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       success: true,
-      data: { status: 'ok', milestone: 'configurable-audit-engine' },
+      data: { status: 'ok', milestone: 'developer-platform' },
     });
   });
 

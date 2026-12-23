@@ -10,7 +10,7 @@ Audits check a processed document against rules you configure as JSON. No code c
 | Config | `packages/audit-engine/src/config/` | Zod schema that validates configs, rule versioning, and built-in templates. |
 | Engine | `packages/audit-engine/src/engine.ts` | `evaluateAudit()` runs every rule in config order and builds findings. It is a pure function with no I/O and no AI calls. |
 | Summary and review | `packages/audit-engine/src/summary.ts`, `review.ts` | Combines results into an outcome. Applies review decisions and recomputes the outcome. |
-| API | `apps/api/src/audit/` | `AuditService` loads the config and document, calls AI through `AiService` (so every call is logged to `AiExecution`), runs the engine, and stores the run. |
+| API | `apps/api/src/modules/audit/` | `AuditService` loads the config and document, calls AI through `AiService` (so every call is logged to `AiExecution`), runs the engine, and stores the run. |
 | UI | `apps/web/src/components/AuditPanel.tsx` | **Audit** tab: pick or create a config, run an audit, review findings, and browse history. |
 
 ## Run Flow

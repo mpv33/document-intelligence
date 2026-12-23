@@ -4,7 +4,7 @@ import type {
   AuditRunQuery,
   AuditRunRepository,
   PageQuery,
-} from '../../apps/api/src/audit/audit.repository';
+} from '../../apps/api/src/modules/audit/audit.repository';
 
 const clone = <T>(value: T): T => structuredClone(value);
 

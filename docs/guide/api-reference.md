@@ -7,6 +7,16 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | Method | Path | Status | Behavior |
 |---|---|---|---|
 | `GET` | `/health` | 200 | `{ status, milestone, maxSizeBytes, ai: { provider, model } }` |
+| `POST` | `/auth/signup` | 201 | Body: `email`, `password` (≥ 8 chars), `name`, optional `orgName` or `inviteToken`. Sets `di_session` cookie. |
+| `POST` | `/auth/login` | 200 | Body: `email`, `password`. Sets `di_session` cookie. |
+| `POST` | `/auth/admin/login` | 200 | Body: `key` (the `PLATFORM_SUPER_ADMIN_KEY`). Sets a 12-hour super admin `di_session` cookie that can see every organization in the workspace, console, and `/admin/*`. Rate limited per IP. |
+| `POST` | `/auth/logout` | 200 | Clears `di_session` cookie. |
+| `GET` | `/auth/me` | 200 | Returns `{ authenticated, session }` for the current cookie or Bearer JWT. |
+| `POST` | `/auth/switch-org` | 200 | Body: `orgId`. Switches the active organization in the session cookie. |
+| `GET` | `/orgs/current/members` | 200 | Lists members and pending invites for the current organization. |
+| `POST` | `/orgs/current/invites` | 201 | Body: `email`, `role` (`org_admin` or `developer`). Adds existing users or creates an invite (`org_admin` only). |
+| `DELETE` | `/orgs/current/members/:userId` | 200 | Removes a member from the current organization (`org_admin` only). |
+| `GET` | `/admin/overview` | 200 | Platform totals; per-organization members, documents, storage, keys, webhooks, 30-day requests, and last activity; per-user organizations, roles, and uploads; the 25 most recent uploads. Super admin session or `X-Admin-Token` required. |
 | `GET` | `/documents` | 200 | Newest first, without `result`. Query: `limit` (1–200, default 100), `offset`, `status`. |
 | `POST` | `/documents` | 201 | Multipart `file`. Returns the existing record if the same file (SHA-256) was uploaded before. |
 | `GET` | `/documents/:id` | 200 | One record, without `result` |
@@ -37,22 +47,41 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `GET` | `/audit/runs` | 200 | Audit history, newest first. Query: `limit`, `offset`, `documentId`, `configId`. |
 | `GET` | `/audit/runs/:id` | 200 | One run: fields, rule results, findings, summary, history |
 | `PATCH` | `/audit/runs/:id/findings/:findingId` | 200 | Body: `status` (`open`, `confirmed`, `dismissed`, `resolved`), optional `reviewer`, `note`. Recomputes the outcome. |
+| `GET` | `/agents/workflows` | 200 | Built-in agent workflow definitions |
+| `POST` | `/agents/runs` | 201 | Body: `documentId`, `workflowId`, optional `auditConfigId`, `extractionSchema`. Runs until completion or `waiting_approval`. |
+| `GET` | `/agents/runs` | 200 | List agent runs, newest first. Query: optional `documentId`. |
+| `GET` | `/agents/runs/:runId` | 200 | One agent run with step traces and tool calls |
+| `POST` | `/agents/runs/:runId/approve` | 200 | Body: `approved` (boolean), optional `reviewer`, `note`. Resumes or rejects a `waiting_approval` run. |
+| `POST` | `/agents/runs/:runId/cancel` | 200 | Cancels a non-terminal agent run |
+| `GET` | `/me` | 200 | Returns `{ authenticated, kind, keyId, scopes }` for the current credential |
+| `GET` | `/developer/keys` | 200 | List API keys (metadata only; admin) |
+| `POST` | `/developer/keys` | 201 | Body: `name`, `scopes` (`read`, `write`, `admin`). Returns plaintext `key` once (admin). |
+| `DELETE` | `/developer/keys/:id` | 200 | Revoke an API key immediately (admin) |
+| `POST` | `/developer/keys/:id/rotate` | 201 | Issue replacement key and revoke the old one (admin) |
+| `GET` | `/developer/usage` | 200 | Daily per-key request/read/write/error counts. Query: `days` (1–90, default 30; admin). |
+| `GET` | `/webhooks/events` | 200 | Subscribable platform event types |
+| `GET` | `/webhooks` | 200 | List webhook endpoints (secrets are never returned) |
+| `POST` | `/webhooks` | 201 | Body: `url`, optional `events` (defaults to `['*']`). Returns signing `secret` once. |
+| `DELETE` | `/webhooks/:id` | 200 | Delete a webhook endpoint |
+| `POST` | `/webhooks/:id/test` | 200 | Send a signed `webhook.test` event and return the first attempt |
+| `GET` | `/webhooks/:id/deliveries` | 200 | Recent deliveries for an endpoint. Query: `limit` (1–200, default 50). |
 | `GET` | `/openapi.json` | 200 | OpenAPI 3.0 spec for every endpoint |
 | `GET` | `/docs` | 200 | Swagger UI for the spec |
 
 ```bash
 API=https://document-intelligence-m.vercel.app/api/v1   # or http://localhost:3001/api/v1
-curl -F file=@invoice.pdf $API/documents
-curl "$API/jobs?documentId=<id>"
-curl $API/documents/<id>/result
-curl -X POST $API/documents/<id>/reprocess
-curl -X POST -H "Content-Type: application/json" -d '{"question":"What is the total?"}' $API/ai/documents/<id>/qa
+KEY="X-API-Key: $DI_API_KEY"
+curl -H "$KEY" -F file=@invoice.pdf $API/documents
+curl -H "$KEY" "$API/jobs?documentId=<id>"
+curl -H "$KEY" $API/documents/<id>/result
+curl -H "$KEY" -X POST $API/documents/<id>/reprocess
+curl -H "$KEY" -X POST -H "Content-Type: application/json" -d '{"question":"What is the total?"}' $API/ai/documents/<id>/qa
 
 # Audit: copy a template into a config, run it, review a finding
-curl -s $API/audit/templates | jq '.data[] | select(.id=="invoice") | .config' > invoice-config.json
-curl -X POST -H "Content-Type: application/json" -d @invoice-config.json $API/audit/configs
-curl -X POST -H "Content-Type: application/json" -d '{"documentId":"<id>","configId":"<acfg_id>"}' $API/audit/runs
-curl -X PATCH -H "Content-Type: application/json" -d '{"status":"dismissed","reviewer":"alex","note":"Checked PO"}' \
+curl -s -H "$KEY" $API/audit/templates | jq '.data[] | select(.id=="invoice") | .config' > invoice-config.json
+curl -H "$KEY" -X POST -H "Content-Type: application/json" -d @invoice-config.json $API/audit/configs
+curl -H "$KEY" -X POST -H "Content-Type: application/json" -d '{"documentId":"<id>","configId":"<acfg_id>"}' $API/audit/runs
+curl -H "$KEY" -X PATCH -H "Content-Type: application/json" -d '{"status":"dismissed","reviewer":"alex","note":"Checked PO"}' \
   $API/audit/runs/<arun_id>/findings/<fnd_id>
 ```
 
@@ -60,7 +89,7 @@ Accepted formats: PDF, DOCX, PNG, JPEG, WebP, TIFF, GIF. Unsupported files are a
 
 ## Validation
 
-Query and body parameters are validated with Zod (`src/validation.ts`). A bad value returns `400 VALIDATION_ERROR` with the failing field in `error.details.issues`:
+Query and body parameters are validated with Zod (`src/core/validation.ts`). A bad value returns `400 VALIDATION_ERROR` with the failing field in `error.details.issues`:
 
 ```json
 { "success": false, "error": { "code": "VALIDATION_ERROR", "message": "Request validation failed.",
@@ -74,6 +103,8 @@ Query and body parameters are validated with Zod (`src/validation.ts`). A bad va
 | 400 | `FILE_REQUIRED`, `UPLOAD_ERROR` | No `file` field, or bad multipart |
 | 400 | `VALIDATION_ERROR` | Query or body parameter failed validation |
 | 400 | `COMPARE_MIN_DOCUMENTS` | `/ai/compare` given fewer than two distinct document IDs |
+| 401 | `API_KEY_REQUIRED`, `AUTH_REQUIRED`, `INVALID_API_KEY`, `SUPER_ADMIN_REQUIRED` | Missing or invalid session, API key, or `X-Admin-Token` |
+| 403 | `INSUFFICIENT_SCOPE` | API key lacks the required scope (`read`, `write`, or `admin`) |
 | 404 | `NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `ROUTE_NOT_FOUND` | Unknown ID or route |
 | 404 | `ORIGINAL_NOT_STORED` | Record exists but its original file is not in GridFS |
 | 404 | `AUDIT_CONFIG_NOT_FOUND`, `AUDIT_CONFIG_VERSION_NOT_FOUND`, `AUDIT_RUN_NOT_FOUND`, `FINDING_NOT_FOUND` | Unknown audit config, version, run, or finding |
@@ -82,6 +113,7 @@ Query and body parameters are validated with Zod (`src/validation.ts`). A bad va
 | 409 | `JOB_ALREADY_ACTIVE` | Reprocess or retry while a job for the document is queued or running |
 | 409 | `JOB_NOT_FAILED` | Retry requested for a job that did not fail |
 | 413 | `FILE_TOO_LARGE` | Over the 5 MB upload limit. On Vercel, bodies over 4.5 MB are rejected by Vercel before reaching the API. |
+| 429 | `RATE_LIMITED` | Exceeded per-minute rate limit; retry after `Retry-After` seconds |
 | 502 | AI error code (`OPENAI_AGENTS_HTTP_429`, `INVALID_AI_JSON`, `AI_SCHEMA_VALIDATION_FAILED`, `AI_EXECUTION_FAILED`, …) | AI provider failed after retries, or returned output that failed validation. The failed run is still logged to `AiExecution`. |
 | 500 | `INTERNAL_ERROR` | Unhandled error |
 

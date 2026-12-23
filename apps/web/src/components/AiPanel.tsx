@@ -422,23 +422,17 @@ function AssistantBubble({ message, evidenceById }: { message: ChatMessage; evid
 
         {message.execution ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-surface-line/60 pt-1.5 text-[10px] text-ink-faint">
-            <span className="font-mono">
-              {message.execution.provider} · {message.execution.model}
+            <span
+              title={`${message.execution.model}${message.execution.usage ? ` · ${message.execution.usage.totalTokens} tokens` : ''}`}
+            >
+              Answered in {(message.execution.durationMs / 1000).toFixed(1)} s
             </span>
-            <span>·</span>
-            <span>{message.execution.durationMs} ms</span>
-            {message.execution.usage ? (
-              <>
-                <span>·</span>
-                <span>{message.execution.usage.totalTokens} tokens</span>
-              </>
-            ) : null}
             <button
               type="button"
               onClick={() => setShowJson((v) => !v)}
               className="ml-auto font-medium text-brand hover:underline"
             >
-              {showJson ? 'Hide JSON' : 'JSON'}
+              {showJson ? 'Hide raw data' : 'View raw data'}
             </button>
           </div>
         ) : null}

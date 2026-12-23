@@ -44,13 +44,40 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
 
 ---
 
+## Features (Milestone 5 — Agentic AI Engine)
+
+- **Multi-step agent workflows:** orchestrate 7 specialist agent roles across sequential, parallel, conditional, and human-approval checkpoint steps (`packages/agent-engine`).
+- **Controlled tool registry:** every tool call (`get_document`, `classify_document`, `extract_fields`, `analyze_document`, `run_audit`) is traced with inputs, outputs, latency, and status.
+- **Human-in-the-loop checkpoints:** workflows pause at `waiting_approval` until a reviewer approves or rejects with a note, then resume or terminate cleanly.
+- **Retries and cancellation:** per-step retry budgets and run cancellation, exposed in the workspace **Agents** tab and under `/api/v1/agents/*`.
+
+---
+
+## Features (Milestone 6 — Developer Platform)
+
+- **Self-service accounts & organizations:** sign up with email/password (httpOnly JWT session cookie), get a private organization workspace, invite teammates (`org_admin` or `developer`), and isolate documents, API keys, and webhooks per org.
+- **Scoped API keys & rate limiting:** `dik_live_…` keys stored as SHA-256 hashes with `read`, `write`, and `admin` scopes, rotation, revocation, per-key daily usage metering, and fixed-window rate limiting (`429` + `Retry-After`).
+- **Signed webhooks:** register endpoints for platform events (`document.processed`, `document.failed`, `audit.completed`, `agent.run.*`, `webhook.test`) with `DI-Signature` HMAC-SHA256 verification, replay-window protection, exponential-backoff retries, SSRF URL policy, and delivery logs.
+- **TypeScript SDK (`packages/sdk`):** typed client covering documents, jobs, AI, audit, agents, webhooks, and developer keys, with `waitForDocument` polling, GET retries, and `verifyWebhookSignature`.
+- **MCP server (`apps/mcp-server`):** Model Context Protocol server over stdio exposing 13 tools to AI assistants, with `DI_MCP_READ_ONLY=true` support.
+- **Developer console (`/developer`):** manage API keys (one-time plaintext reveal), webhooks (one-time secret reveal, test delivery, delivery log), team members, 30-day usage, and (with `PLATFORM_SUPER_ADMIN_KEY`) platform-wide admin overview.
+
+---
+
 ## Architecture
 
 ```text
 ├── apps/
-│   ├── web/                      # React 18 + Vite + Tailwind CSS
-│   └── api/                      # Express 5 + MongoDB Atlas (Documents + GridFS)
-│       └── src/openapi/          # Modular Swagger/OpenAPI: one file per resource group
+│   ├── web/                      # React 18 + Vite + Tailwind CSS (Workspace + /developer console)
+│   ├── api/                      # Express 5 + MongoDB Atlas (modular backend)
+│   │   └── src/
+│   │       ├── container.ts      # Composition root (Mongo, repositories, services)
+│   │       ├── config/           # Non-secret settings (secrets live in .env)
+│   │       ├── core/             # Database, HTTP errors, Zod validation, logger, event bus
+│   │       ├── middleware/       # Auth, rate limiting, request logging, error handling
+│   │       ├── modules/          # accounts, admin, documents, jobs, ai, audit, agents, developer, webhooks
+│   │       └── openapi/          # Modular Swagger/OpenAPI: one file per resource group
+│   └── mcp-server/               # MCP stdio server for AI assistants
 ├── api/
 │   └── index.ts                  # Vercel serverless entrypoint for Express API
 ├── packages/
@@ -58,8 +85,11 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
 │   ├── evidence-engine/          # Shared evidence tracking & ID filtering (used by M1, M3, M4)
 │   ├── document-engine/          # Modular pipeline (parsers, ocr, layout, normalization)
 │   ├── ai-engine/                # Providers, prompts, Zod schemas, grounded AI operations
-│   └── audit-engine/             # Rules, config validation & versioning, findings, review
-├── tests/                        # Unit, engine, and API tests (Vitest)
+│   ├── audit-engine/             # Rules, config validation & versioning, findings, review
+│   ├── agent-engine/             # Specialist agents, tool registry, workflow runner & checkpoints
+│   ├── webhook-engine/           # HMAC-SHA256 signing/verification and SSRF URL policy
+│   └── sdk/                      # Typed TypeScript client (document-intelligence-sdk)
+├── tests/                        # Unit, engine, API, SDK, and MCP tests (Vitest)
 └── docs/
     ├── guide/                    # Modular technical guide (start at guide/README.md)
     ├── decisions.md              # Architecture decision records (ADRs)
@@ -90,11 +120,11 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
    npm run dev
    ```
 
-- **Web:** `http://localhost:5173`
+- **Web:** `http://localhost:5173` (Workspace at `/workspace`, Developer console at `/developer`)
 - **API health:** `http://localhost:3001/api/v1/health`
 - **Swagger UI:** `http://localhost:3001/api/v1/docs`
 
-Optional: add `OPENAI_API_KEY` to `apps/api/.env` to use the live model. Without it, AI features run on a deterministic mock.
+Optional: add `OPENAI_API_KEY` to `apps/api/.env` to use the live model (otherwise AI runs on a deterministic mock). Set `PLATFORM_SUPER_ADMIN_KEY` in `apps/api/.env` to enable the platform super admin view (`/developer`, Super admin tab) and `/api/v1/admin/*`. Other platform settings live in `apps/api/src/config/index.ts`.
 
 ---
 
@@ -128,13 +158,14 @@ Base path: `/api/v1`. Interactive docs: [`/api/v1/docs`](https://document-intell
 
 ```bash
 API=http://localhost:3001/api/v1
-curl -F file=@invoice.pdf $API/documents                       # 1. upload
-curl "$API/jobs?documentId=<id>"                               # 2. track
-curl $API/documents/<id>/result                                # 3. read
-curl -X POST -H "Content-Type: application/json" \
+KEY="X-API-Key: $DI_API_KEY"
+curl -H "$KEY" -F file=@invoice.pdf $API/documents             # 1. upload
+curl -H "$KEY" "$API/jobs?documentId=<id>"                     # 2. track
+curl -H "$KEY" $API/documents/<id>/result                      # 3. read
+curl -X POST -H "$KEY" -H "Content-Type: application/json" \
      -d '{"question":"What is the total due?"}' \
      $API/ai/documents/<id>/qa                                 # 4. ask AI
-curl -X POST -H "Content-Type: application/json" \
+curl -X POST -H "$KEY" -H "Content-Type: application/json" \
      -d '{"documentId":"<id>","configId":"<acfg_id>"}' \
      $API/audit/runs                                           # 7. run an audit
 ```
@@ -144,6 +175,11 @@ curl -X POST -H "Content-Type: application/json" \
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/health` | Health check and upload limit |
+| `POST` | `/auth/signup` · `/auth/login` · `/auth/logout` | Self-service account sign-up, sign-in, and sign-out (httpOnly session cookie) |
+| `GET` / `POST` | `/auth/me` · `/auth/switch-org` | Inspect current session or switch active organization |
+| `GET` / `POST` / `DELETE` | `/orgs/current/members` · `/orgs/current/invites` | List org members, invite teammates, or remove a member (`org_admin`) |
+| `POST` | `/auth/admin/login` | Platform super admin sign-in with `PLATFORM_SUPER_ADMIN_KEY` (sets a session cookie) |
+| `GET` | `/admin/overview` | Platform-wide orgs, members, users, uploads, and usage (super admin) |
 | `POST` | `/documents` | Upload a file (`multipart/form-data`, field `file`). Deduplicates by SHA-256. |
 | `GET` | `/documents` | List documents (newest first) |
 | `GET` | `/documents/:id` | Get document status and metadata |
@@ -165,6 +201,18 @@ curl -X POST -H "Content-Type: application/json" \
 | `POST` / `GET` | `/audit/runs` | Run an audit, or list audit history (filter by `documentId`, `configId`) |
 | `GET` | `/audit/runs/:id` | One audit run with findings and summary |
 | `PATCH` | `/audit/runs/:id/findings/:findingId` | Review a finding (`confirmed`, `dismissed`, `resolved`, `open`) |
+| `GET` | `/agents/workflows` | List built-in agent workflows |
+| `POST` / `GET` | `/agents/runs` | Start an agent workflow run, or list runs (`?documentId=...`) |
+| `GET` | `/agents/runs/:runId` | Get an agent run with step and tool-call traces |
+| `POST` | `/agents/runs/:runId/approve` | Approve or reject a run paused at a human checkpoint |
+| `POST` | `/agents/runs/:runId/cancel` | Cancel an active agent run |
+| `GET` | `/me` | Inspect the current API key's identity and scopes |
+| `GET` / `POST` | `/developer/keys` | List or create scoped API keys (admin) |
+| `DELETE` / `POST` | `/developer/keys/:id` · `/:id/rotate` | Revoke or rotate an API key (admin) |
+| `GET` | `/developer/usage` | Daily per-key request usage (admin) |
+| `GET` | `/webhooks/events` | List subscribable platform event types |
+| `GET` / `POST` / `DELETE` | `/webhooks` · `/webhooks/:id` | List, register (returns secret once), or delete webhook endpoints |
+| `POST` / `GET` | `/webhooks/:id/test` · `/:id/deliveries` | Send a signed test event or inspect delivery history |
 | `GET` | `/openapi.json` | OpenAPI 3.0 spec |
 | `GET` | `/docs` | Swagger UI |
 
@@ -175,7 +223,7 @@ curl -X POST -H "Content-Type: application/json" \
 Both the web app and API deploy together via `vercel.json` and `api/index.ts`:
 
 1. Import the repository in Vercel (leave **Root Directory** as `.`).
-2. Add `MONGO_URI` (and optionally `OPENAI_API_KEY`) in **Project Settings → Environment Variables**.
+2. Add `MONGO_URI` (and optionally `OPENAI_API_KEY` and `PLATFORM_SUPER_ADMIN_KEY`) in **Project Settings → Environment Variables**.
 3. Allow `0.0.0.0/0` in MongoDB Atlas **Network Access** and deploy.
 
 ---

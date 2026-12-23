@@ -1,5 +1,5 @@
 import type { DocumentRecord, NormalizedDocument, ProcessingStatus } from 'shared-types';
-import type { DocumentQuery, DocumentRepository } from '../../apps/api/src/documents/document.repository';
+import type { DocumentQuery, DocumentRepository } from '../../apps/api/src/modules/documents/document.repository';
 
 /** Test double for the MongoDB store, with the same contract. */
 export class InMemoryDocumentRepository implements DocumentRepository {
@@ -13,6 +13,7 @@ export class InMemoryDocumentRepository implements DocumentRepository {
   async list(query: DocumentQuery): Promise<{ items: DocumentRecord[]; total: number }> {
     const matching = [...this.records.values()]
       .filter((record) => !query.status || record.status === query.status)
+      .filter((record) => !query.orgId || record.orgId === query.orgId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return {
       items: matching
@@ -27,8 +28,9 @@ export class InMemoryDocumentRepository implements DocumentRepository {
     return record ? { ...record } : undefined;
   }
 
-  async findByChecksum(checksum: string): Promise<DocumentRecord | undefined> {
+  async findByChecksum(checksum: string, orgId?: string): Promise<DocumentRecord | undefined> {
     for (const record of this.records.values()) {
+      if (orgId && record.orgId !== orgId) continue;
       if (record.checksum === checksum || record.result?.source.checksum === checksum) {
         const { result: _result, ...summary } = record;
         return summary;

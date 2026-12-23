@@ -11,10 +11,10 @@ import type {
   NormalizedDocument,
 } from 'shared-types';
 import { createApp } from '../../apps/api/src/app';
-import type { AiExecutionQuery, AiExecutionRepository } from '../../apps/api/src/ai/ai-execution.repository';
-import { AiService } from '../../apps/api/src/ai/ai.service';
-import { AuditService } from '../../apps/api/src/audit/audit.service';
-import { DocumentsService } from '../../apps/api/src/documents/documents.service';
+import type { AiExecutionQuery, AiExecutionRepository } from '../../apps/api/src/modules/ai/ai-execution.repository';
+import { AiService } from '../../apps/api/src/modules/ai/ai.service';
+import { AuditService } from '../../apps/api/src/modules/audit/audit.service';
+import { DocumentsService } from '../../apps/api/src/modules/documents/documents.service';
 import { InMemoryAuditConfigRepository, InMemoryAuditRunRepository } from './in-memory-audit-repositories';
 import { InMemoryFileStorage } from './in-memory-file-storage';
 import { InMemoryJobRepository } from './in-memory-job-repository';
