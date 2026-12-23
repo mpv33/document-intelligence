@@ -1,9 +1,13 @@
+import { apiPath } from '../api';
+import { ArrowRightIcon } from './icons';
 import { SectionHeading } from './Section';
 
 const ENDPOINTS: Array<{ method: string; path: string; tone: string }> = [
   { method: 'POST', path: '/documents', tone: 'bg-notion-green-bg text-notion-green-fg' },
   { method: 'GET', path: '/documents/:id', tone: 'bg-notion-blue-bg text-notion-blue-fg' },
   { method: 'GET', path: '/documents/:id/result', tone: 'bg-notion-blue-bg text-notion-blue-fg' },
+  { method: 'POST', path: '/ai/documents/:id/qa', tone: 'bg-notion-green-bg text-notion-green-fg' },
+  { method: 'POST', path: '/audit/runs', tone: 'bg-notion-green-bg text-notion-green-fg' },
   { method: 'DELETE', path: '/documents/:id', tone: 'bg-notion-red-bg text-notion-red-fg' },
 ];
 
@@ -32,6 +36,25 @@ export function Developers() {
               </li>
             ))}
           </ul>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <a
+              href={apiPath('/docs')}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-lg bg-ink-strong px-4 py-2 text-xs font-semibold text-white transition hover:bg-ink"
+            >
+              Open Swagger Docs
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href={apiPath('/openapi.json')}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center rounded-lg border border-surface-line bg-white px-4 py-2 text-xs font-medium text-ink transition hover:bg-surface-sidebar"
+            >
+              OpenAPI JSON
+            </a>
+          </div>
         </div>
 
         <div className="rounded-2xl bg-gradient-to-br from-[#2383e2] via-[#9065b0] to-[#d9730d] p-[2px] shadow-window">

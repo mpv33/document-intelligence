@@ -25,13 +25,13 @@ export function Hero() {
 
       <div className="relative mx-auto max-w-6xl px-6 pb-24 pt-16 text-center md:pt-24">
         <a
-          href="#workspace"
+          href="/workspace"
           className="inline-flex items-center gap-2 rounded-full border border-surface-line bg-white/80 px-3 py-1 text-xs text-ink shadow-card backdrop-blur transition hover:bg-white"
         >
           <span className="rounded-full bg-gradient-to-r from-[#2383e2] to-[#9065b0] px-2 py-0.5 font-semibold text-white">
             New
           </span>
-          Document Core is live
+          Configurable audits are live
           <ChevronRightIcon className="h-3.5 w-3.5 text-ink-faint" />
         </a>
 
@@ -50,7 +50,7 @@ export function Hero() {
 
         <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a
-            href="#workspace"
+            href="/workspace"
             className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#2383e2] to-[#6a5bd6] px-5 py-2.5 text-[15px] font-medium text-white shadow-[0_8px_24px_rgba(35,131,226,0.35)] transition hover:brightness-110"
           >
             Upload a document

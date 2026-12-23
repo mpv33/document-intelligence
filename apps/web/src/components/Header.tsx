@@ -6,7 +6,7 @@ const NAV_LINKS = [
   { href: '#features', label: 'Features' },
   { href: '#how-it-works', label: 'How it works' },
   { href: '#developers', label: 'Developers' },
-  { href: '#workspace', label: 'Workspace' },
+  { href: '/workspace', label: 'Workspace' },
 ];
 
 export function ApiStatus({ health }: { health: HealthState }) {
@@ -44,7 +44,15 @@ export function Header({ health }: { health: HealthState }) {
       }`}
     >
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-        <a href="#top" className="flex items-center gap-2.5">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            window.history.replaceState(null, '', '/');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="flex items-center gap-2.5"
+        >
           <LogoMark />
           <span className="text-[15px] font-semibold tracking-tight text-ink-strong">Document Intelligence</span>
         </a>
@@ -66,7 +74,7 @@ export function Header({ health }: { health: HealthState }) {
             <ApiStatus health={health} />
           </span>
           <a
-            href="#workspace"
+            href="/workspace"
             className="hidden rounded-lg bg-gradient-to-r from-[#2383e2] to-[#6a5bd6] px-3.5 py-1.5 text-sm font-medium text-white shadow-sm transition hover:brightness-110 sm:inline-flex"
           >
             Open workspace

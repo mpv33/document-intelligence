@@ -1,4 +1,16 @@
-import type { ApiSuccess, DocumentRecord, NormalizedDocument } from './types';
+import type {
+  AiResult,
+  ApiSuccess,
+  AuditConfig,
+  AuditConfigInput,
+  AuditReviewStatus,
+  AuditRun,
+  AuditTemplate,
+  DocumentRecord,
+  ExtractionFieldSchema,
+  JobRecord,
+  NormalizedDocument,
+} from './types';
 
 /**
  * API origin. Empty in local dev (Vite proxies `/api` to localhost:3001).
@@ -13,11 +25,21 @@ export function apiPath(path: string): string {
   return `${API}${path}`;
 }
 
+type ApiFailure = {
+  success: false;
+  error: { message: string; details?: { issues?: Array<{ path: string; message: string }> } };
+};
+
 async function parseResponse<T>(response: Response): Promise<T> {
-  const payload = (await response.json()) as ApiSuccess<T> | { success: false; error: { message: string } };
+  const payload = (await response.json()) as ApiSuccess<T> | ApiFailure;
   if (!response.ok || !payload.success) {
-    const message = 'error' in payload ? payload.error.message : 'Request failed';
-    throw new Error(message);
+    if (!('error' in payload)) throw new Error('Request failed');
+    const issues = payload.error.details?.issues ?? [];
+    const detail = issues
+      .slice(0, 5)
+      .map((issue) => (issue.path ? `${issue.path}: ${issue.message}` : issue.message))
+      .join('\n');
+    throw new Error(detail ? `${payload.error.message}\n${detail}` : payload.error.message);
   }
   return payload.data;
 }
@@ -81,4 +103,98 @@ export async function getDocumentResult(id: string): Promise<NormalizedDocument>
 export async function deleteDocument(id: string): Promise<void> {
   const response = await fetch(apiPath(`/documents/${id}`), { method: 'DELETE' });
   await parseResponse(response);
+}
+
+export async function reprocessDocument(id: string): Promise<JobRecord> {
+  const response = await fetch(apiPath(`/documents/${id}/reprocess`), { method: 'POST' });
+  return parseResponse<JobRecord>(response);
+}
+
+export async function listJobs(documentId?: string): Promise<JobRecord[]> {
+  const query = documentId ? `?documentId=${encodeURIComponent(documentId)}` : '';
+  const response = await fetch(apiPath(`/jobs${query}`));
+  return parseResponse<JobRecord[]>(response);
+}
+
+export async function retryJob(jobId: string): Promise<JobRecord> {
+  const response = await fetch(apiPath(`/jobs/${jobId}/retry`), { method: 'POST' });
+  return parseResponse<JobRecord>(response);
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(apiPath(path), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return parseResponse<T>(response);
+}
+
+export function aiSummarize(id: string, focus?: string): Promise<AiResult<unknown>> {
+  return postJson(`/ai/documents/${id}/summarize`, focus ? { focus } : {});
+}
+
+export function aiClassify(id: string, candidateLabels?: string[]): Promise<AiResult<unknown>> {
+  return postJson(`/ai/documents/${id}/classify`, candidateLabels?.length ? { candidateLabels } : {});
+}
+
+export function aiQa(id: string, question: string): Promise<AiResult<unknown>> {
+  return postJson(`/ai/documents/${id}/qa`, { question });
+}
+
+export function aiAnalyze(id: string, instructions?: string): Promise<AiResult<unknown>> {
+  return postJson(`/ai/documents/${id}/analyze`, instructions ? { instructions } : {});
+}
+
+export function aiExtract(id: string, schema: ExtractionFieldSchema[]): Promise<AiResult<unknown>> {
+  return postJson(`/ai/documents/${id}/extract`, { schema });
+}
+
+export function aiCompare(documentIds: string[], focus?: string): Promise<AiResult<unknown>> {
+  return postJson('/ai/compare', { documentIds, ...(focus ? { focus } : {}) });
+}
+
+async function sendJson<T>(method: 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
+  const response = await fetch(apiPath(path), {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return parseResponse<T>(response);
+}
+
+export async function listAuditTemplates(): Promise<AuditTemplate[]> {
+  return parseResponse<AuditTemplate[]>(await fetch(apiPath('/audit/templates')));
+}
+
+export async function listAuditConfigs(): Promise<AuditConfig[]> {
+  return parseResponse<AuditConfig[]>(await fetch(apiPath('/audit/configs?limit=200')));
+}
+
+export function createAuditConfig(input: unknown): Promise<AuditConfig> {
+  return postJson('/audit/configs', input);
+}
+
+export function updateAuditConfig(id: string, input: AuditConfigInput, expectedVersion: number): Promise<AuditConfig> {
+  return sendJson('PUT', `/audit/configs/${id}`, { ...input, expectedVersion });
+}
+
+export function runAudit(documentId: string, configId: string, skipAi: boolean): Promise<AuditRun> {
+  return postJson('/audit/runs', { documentId, configId, skipAi });
+}
+
+export async function deleteAuditConfig(id: string): Promise<void> {
+  await parseResponse(await fetch(apiPath(`/audit/configs/${encodeURIComponent(id)}`), { method: 'DELETE' }));
+}
+
+export async function listAuditRuns(documentId: string): Promise<AuditRun[]> {
+  return parseResponse<AuditRun[]>(await fetch(apiPath(`/audit/runs?documentId=${encodeURIComponent(documentId)}&limit=20`)));
+}
+
+export function reviewAuditFinding(
+  runId: string,
+  findingId: string,
+  review: { status: AuditReviewStatus; reviewer?: string; note?: string },
+): Promise<AuditRun> {
+  return sendJson('PATCH', `/audit/runs/${runId}/findings/${encodeURIComponent(findingId)}`, review);
 }

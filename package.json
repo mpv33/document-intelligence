@@ -2,7 +2,7 @@
   "name": "document-intelligence-platform",
   "version": "0.1.0",
   "private": true,
-  "description": "Generic Document Intelligence platform — Milestone 1 Document Core",
+  "description": "Document Intelligence platform",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -15,7 +15,7 @@
     "build": "npm run build:packages && npm run build -w api && npm run build -w web",
     "start": "npm start -w api",
     "test": "npm run build:packages && vitest run",
-    "build:packages": "npm run build -w shared-types && npm run build -w document-engine"
+    "build:packages": "npm run build -w shared-types && npm run build -w evidence-engine && npm run build -w document-engine && npm run build -w ai-engine && npm run build -w audit-engine"
   },
   "engines": {
     "node": ">=20"

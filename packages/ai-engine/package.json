@@ -1,0 +1,17 @@
+{
+  "name": "ai-engine",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@openai/agents": "^0.25.0",
+    "evidence-engine": "*",
+    "shared-types": "*",
+    "zod": "^4.6.7"
+  }
+}

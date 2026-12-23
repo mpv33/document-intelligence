@@ -1,0 +1,302 @@
+import { ref } from './helpers';
+
+export const openApiSchemas = {
+  Document: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', example: 'doc_3f1c0d2e-…' },
+      filename: { type: 'string' },
+      mimeType: { type: 'string' },
+      sizeBytes: { type: 'integer' },
+      checksum: { type: 'string' },
+      status: { type: 'string', enum: ['queued', 'processing', 'completed', 'partial', 'failed'] },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  Job: {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      documentId: { type: 'string' },
+      type: { type: 'string', enum: ['process'] },
+      status: { type: 'string', enum: ['queued', 'running', 'succeeded', 'failed'] },
+      attempts: { type: 'integer' },
+      maxAttempts: { type: 'integer' },
+      runAt: { type: 'string', format: 'date-time' },
+      lockedUntil: { type: 'string', format: 'date-time' },
+      lastError: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' } } },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
+      completedAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  NormalizedDocument: {
+    type: 'object',
+    description: 'Canonical result: pages, blocks, tables, evidence, warnings, errors, and stage timings.',
+    properties: {
+      id: { type: 'string' },
+      status: { type: 'string', enum: ['completed', 'partial', 'failed'] },
+      source: { type: 'object' },
+      metadata: { type: 'object' },
+      text: { type: 'string' },
+      pages: { type: 'array', items: { type: 'object' } },
+      tables: { type: 'array', items: { type: 'object' } },
+      evidence: { type: 'array', items: { type: 'object' } },
+      warnings: { type: 'array', items: { type: 'object' } },
+      errors: { type: 'array', items: { type: 'object' } },
+      processing: { type: 'object' },
+    },
+  },
+  IntegrityReport: {
+    type: 'object',
+    properties: {
+      documentId: { type: 'string' },
+      sizeBytes: { type: 'integer' },
+      sha256: { type: 'string' },
+      expectedSha256: { type: 'string' },
+      valid: { type: 'boolean' },
+    },
+  },
+  ExtractionFieldSchema: {
+    type: 'object',
+    required: ['name', 'type'],
+    properties: {
+      name: { type: 'string' },
+      type: { type: 'string', enum: ['string', 'number', 'boolean', 'date', 'string[]'] },
+      description: { type: 'string' },
+      required: { type: 'boolean' },
+    },
+  },
+  AiExecutionMetadata: {
+    type: 'object',
+    properties: {
+      executionId: { type: 'string' },
+      operation: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze'] },
+      provider: { type: 'string' },
+      model: { type: 'string' },
+      promptName: { type: 'string' },
+      promptVersion: { type: 'string' },
+      durationMs: { type: 'integer' },
+      attempts: { type: 'integer' },
+      usage: {
+        type: 'object',
+        properties: {
+          promptTokens: { type: 'integer' },
+          completionTokens: { type: 'integer' },
+          totalTokens: { type: 'integer' },
+        },
+      },
+      createdAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  AiResult: {
+    type: 'object',
+    properties: {
+      data: { type: 'object' },
+      execution: ref('AiExecutionMetadata'),
+    },
+  },
+  AiExecutionRecord: {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      documentIds: { type: 'array', items: { type: 'string' } },
+      operation: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze'] },
+      provider: { type: 'string' },
+      model: { type: 'string' },
+      promptName: { type: 'string' },
+      promptVersion: { type: 'string' },
+      status: { type: 'string', enum: ['succeeded', 'failed'] },
+      durationMs: { type: 'integer' },
+      attempts: { type: 'integer' },
+      usage: { type: 'object' },
+      error: { type: 'object' },
+      createdAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  AuditRule: {
+    type: 'object',
+    description:
+      'Rule types: `required_field` (field), `completeness` (fields, minRatio), `cross_field` (left, operator, right, tolerance?), `numeric_range` (field, min?, max?), `date_range` (field, notBefore?, notAfter?), `text_pattern` (pattern, flags?, mustMatch), `field_format` (field, pattern?, flags?, allowedValues?), `ai_anomaly` (instructions, minSeverity?). All but `ai_anomaly` need `severity`.',
+    required: ['id', 'name', 'type'],
+    properties: {
+      id: { type: 'string', example: 'due-after-issue' },
+      name: { type: 'string' },
+      description: { type: 'string' },
+      type: {
+        type: 'string',
+        enum: ['required_field', 'completeness', 'cross_field', 'numeric_range', 'date_range', 'text_pattern', 'field_format', 'ai_anomaly'],
+      },
+      severity: { type: 'string', enum: ['info', 'low', 'medium', 'high', 'critical'] },
+      enabled: { type: 'boolean', default: true },
+      when: {
+        type: 'object',
+        description: 'Run the rule only when this condition holds.',
+        properties: {
+          field: { type: 'string' },
+          operator: { type: 'string', enum: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'exists', 'not_exists'] },
+          value: { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] },
+        },
+      },
+      version: { type: 'integer', readOnly: true, description: 'Assigned by the platform; bumped when the rule changes.' },
+      field: { type: 'string' },
+      fields: { type: 'array', items: { type: 'string' } },
+      minRatio: { type: 'number', minimum: 0, maximum: 1 },
+      left: { type: 'string' },
+      operator: { type: 'string', enum: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte'] },
+      right: { type: 'string' },
+      tolerance: { type: 'number', minimum: 0 },
+      min: { type: 'number' },
+      max: { type: 'number' },
+      notBefore: { type: 'string', format: 'date' },
+      notAfter: { type: 'string', format: 'date' },
+      pattern: { type: 'string' },
+      allowedValues: { type: 'array', items: { type: 'string' }, description: '`field_format` only. Case-insensitive.' },
+      flags: { type: 'string', example: 'i' },
+      mustMatch: { type: 'boolean' },
+      instructions: { type: 'string' },
+      minSeverity: { type: 'string', enum: ['info', 'low', 'medium', 'high', 'critical'] },
+    },
+  },
+  AuditConfigInput: {
+    type: 'object',
+    required: ['name', 'rules'],
+    properties: {
+      name: { type: 'string' },
+      description: { type: 'string' },
+      extractionSchema: { type: 'array', items: ref('ExtractionFieldSchema'), maxItems: 50 },
+      rules: { type: 'array', items: ref('AuditRule'), minItems: 1, maxItems: 100 },
+      thresholds: {
+        type: 'object',
+        properties: { failOnSeverity: { type: 'string', enum: ['info', 'low', 'medium', 'high', 'critical'], default: 'high' } },
+      },
+      dateOrder: {
+        type: 'string',
+        enum: ['auto', 'dmy', 'mdy'],
+        default: 'auto',
+        description:
+          'How numeric dates such as 03/04/2026 are read. dmy = day/month/year, mdy = month/day/year, auto = unambiguous value decides, otherwise dmy.',
+      },
+    },
+  },
+  AuditConfig: {
+    allOf: [
+      ref('AuditConfigInput'),
+      {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'acfg_...' },
+          version: { type: 'integer' },
+          createdAt: { type: 'string', format: 'date-time' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+    ],
+  },
+  AuditTemplate: {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      description: { type: 'string' },
+      config: ref('AuditConfigInput'),
+    },
+  },
+  AuditFinding: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', example: 'fnd_due-after-issue' },
+      ruleId: { type: 'string' },
+      ruleVersion: { type: 'integer' },
+      ruleType: { type: 'string' },
+      source: { type: 'string', enum: ['rule', 'ai'], description: '`rule` = deterministic check, `ai` = AI-assisted finding' },
+      severity: { type: 'string', enum: ['info', 'low', 'medium', 'high', 'critical'] },
+      title: { type: 'string' },
+      explanation: { type: 'string' },
+      fields: { type: 'array', items: { type: 'string' } },
+      evidenceIds: { type: 'array', items: { type: 'string' } },
+      aiKind: { type: 'string', enum: ['fact', 'inference'] },
+      review: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['open', 'confirmed', 'dismissed', 'resolved'] },
+          reviewer: { type: 'string' },
+          note: { type: 'string' },
+          updatedAt: { type: 'string', format: 'date-time' },
+        },
+      },
+    },
+  },
+  AuditRun: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', example: 'arun_...' },
+      documentId: { type: 'string' },
+      configId: { type: 'string' },
+      configVersion: { type: 'integer' },
+      configSnapshot: ref('AuditConfig'),
+      fields: {
+        type: 'object',
+        additionalProperties: {
+          type: 'object',
+          properties: {
+            value: {},
+            source: { type: 'string', enum: ['ai', 'provided'] },
+            evidenceIds: { type: 'array', items: { type: 'string' } },
+            confidence: { type: 'number' },
+            normalized: {
+              description:
+                'Canonical form used by the checks: number, ISO date (YYYY-MM-DD), boolean, trimmed text, or string array. null means missing or a placeholder such as "N/A". Omitted when the raw value cannot be read as its type.',
+            },
+          },
+        },
+      },
+      ruleResults: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            ruleId: { type: 'string' },
+            ruleVersion: { type: 'integer' },
+            ruleType: { type: 'string' },
+            source: { type: 'string', enum: ['rule', 'ai'] },
+            outcome: { type: 'string', enum: ['passed', 'failed', 'skipped', 'error'] },
+            message: { type: 'string' },
+            findingIds: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+      findings: { type: 'array', items: ref('AuditFinding') },
+      summary: {
+        type: 'object',
+        properties: {
+          outcome: { type: 'string', enum: ['passed', 'passed_with_findings', 'incomplete', 'failed'] },
+          reviewState: { type: 'string', enum: ['not_required', 'pending', 'reviewed'] },
+          rules: { type: 'object' },
+          findings: { type: 'object' },
+        },
+      },
+      warnings: { type: 'array', items: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' } } } },
+      aiExecutionIds: { type: 'array', items: { type: 'string' } },
+      history: { type: 'array', items: { type: 'object' } },
+      durationMs: { type: 'integer' },
+      createdAt: { type: 'string', format: 'date-time' },
+      updatedAt: { type: 'string', format: 'date-time' },
+    },
+  },
+  ErrorEnvelope: {
+    type: 'object',
+    properties: {
+      success: { type: 'boolean', example: false },
+      error: {
+        type: 'object',
+        properties: {
+          code: { type: 'string', example: 'VALIDATION_ERROR' },
+          message: { type: 'string' },
+          details: { type: 'object' },
+        },
+      },
+    },
+  },
+};

@@ -1,5 +1,5 @@
-import type { Collection, Db } from 'mongodb';
-import type { DocumentRepository } from './document.repository';
+import type { Collection, Db, Filter } from 'mongodb';
+import type { DocumentQuery, DocumentRepository } from './document.repository';
 import type { DocumentRecord, NormalizedDocument, ProcessingStatus } from 'shared-types';
 
 export interface StoredDocument {
@@ -45,12 +45,20 @@ export class DocumentStore implements DocumentRepository {
     return toRecord(doc);
   }
 
-  async list(): Promise<DocumentRecord[]> {
-    const rows = await this.collection
-      .find({}, { projection: { result: 0 } })
-      .sort({ createdAt: -1 })
-      .toArray();
-    return rows.map((row) => toRecord(row, false));
+  async list(query: DocumentQuery): Promise<{ items: DocumentRecord[]; total: number }> {
+    const filter: Filter<StoredDocument> = {};
+    if (query.status) filter.status = query.status;
+
+    const [rows, total] = await Promise.all([
+      this.collection
+        .find(filter, { projection: { result: 0 } })
+        .sort({ createdAt: -1 })
+        .skip(query.offset)
+        .limit(query.limit)
+        .toArray(),
+      this.collection.countDocuments(filter),
+    ]);
+    return { items: rows.map((row) => toRecord(row, false)), total };
   }
 
   async get(id: string): Promise<DocumentRecord | undefined> {

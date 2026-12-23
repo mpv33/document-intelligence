@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { z } from 'zod';
 import { sha256 } from 'document-engine';
 import { apiConfig } from '../config';
 import { HttpError, notFound } from '../http';
+import { parseOrThrow } from '../validation';
 import type { DocumentsService } from './documents.service';
 
 /** Types the browser can show inline. Everything else is forced to download as an opaque file. */
@@ -14,6 +16,12 @@ const INLINE_TYPES = new Set([
   'image/gif',
   'image/tiff',
 ]);
+
+const listDocumentsQuery = z.object({
+  status: z.enum(['queued', 'processing', 'completed', 'partial', 'failed']).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 const originalNotStored = () =>
   new HttpError(
@@ -29,8 +37,12 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
     limits: { fileSize: apiConfig.maxSizeBytes },
   }).single('file');
 
-  router.get('/', async (_req, res) => {
-    res.json({ success: true, data: await documents.list() });
+  /** Returns a plain array. Use `limit` / `offset` / `status`; the total is in `X-Total-Count`. */
+  router.get('/', async (req, res) => {
+    const query = parseOrThrow(listDocumentsQuery, req.query);
+    const { items, total } = await documents.list(query);
+    res.setHeader('X-Total-Count', String(total));
+    res.json({ success: true, data: items });
   });
 
   router.post('/', upload, async (req, res) => {
@@ -61,6 +73,12 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
       });
     }
     res.json({ success: true, data: record.result });
+  });
+
+  /** Queues a new processing job for an existing document. */
+  router.post('/:id/reprocess', async (req, res) => {
+    const job = await documents.reprocess(req.params.id);
+    res.status(202).json({ success: true, data: job });
   });
 
   /** Serves the real uploaded file. Use ?download=1 to force a download. */

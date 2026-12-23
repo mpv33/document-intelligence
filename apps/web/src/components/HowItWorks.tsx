@@ -1,7 +1,7 @@
 import { SectionHeading } from './Section';
 
 const STEPS = [
-  { title: 'Upload', description: 'Drop a PDF, DOCX, or image up to 25 MB.', badge: 'bg-notion-blue-fg' },
+  { title: 'Upload', description: 'Drop a PDF, DOCX, or image up to 5 MB.', badge: 'bg-notion-blue-fg' },
   { title: 'Process', description: 'Eight stages run automatically. Partial results are always kept.', badge: 'bg-notion-purple-fg' },
   { title: 'Inspect', description: 'Browse pages, tables, and evidence, or grab the JSON.', badge: 'bg-notion-orange-fg' },
 ];

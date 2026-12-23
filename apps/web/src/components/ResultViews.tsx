@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { formatDuration } from '../lib/format';
 import type { NormalizedDocument } from '../types';
-import { AlertIcon } from './icons';
+import { AlertIcon, ChevronRightIcon } from './icons';
 
 const STAGE_TONE: Record<string, string> = {
   completed: 'bg-notion-green-bg text-notion-green-fg',
@@ -77,14 +77,62 @@ function highlightJsonLine(line: string): ReactNode[] {
   return parts;
 }
 
+const PREVIEW_CHARS = 200;
+
+function buildSummary(data: NormalizedDocument) {
+  return {
+    id: data.id,
+    status: data.status,
+    source: data.source,
+    metadata: data.metadata,
+    counts: {
+      pages: data.pages.length,
+      tables: data.tables.length,
+      evidence: data.evidence.length,
+      textCharacters: data.text.length,
+    },
+    pages: data.pages.map((page) => ({
+      pageNumber: page.pageNumber,
+      isScanned: page.isScanned,
+      ocrApplied: page.ocrApplied,
+      characters: page.text.length,
+      textPreview:
+        page.text.length > PREVIEW_CHARS ? `${page.text.slice(0, PREVIEW_CHARS)}…` : page.text,
+    })),
+    tables: data.tables.map((table) => ({
+      id: table.id,
+      pageNumber: table.pageNumber,
+      rows: table.rows,
+      columns: table.columns,
+    })),
+    warnings: data.warnings,
+    errors: data.errors,
+    processing: {
+      startedAt: data.processing.startedAt,
+      completedAt: data.processing.completedAt,
+      durationMs: data.processing.durationMs,
+      stages: data.processing.stages.map((stage) => ({
+        name: stage.name,
+        status: stage.status,
+        durationMs: stage.durationMs,
+      })),
+    },
+  };
+}
+
+type JsonMode = 'summary' | 'full';
+
 export function JsonViewer({ data, filename }: { data: NormalizedDocument; filename: string }) {
   const [copied, setCopied] = useState(false);
-  const formatted = useMemo(() => JSON.stringify(data, null, 2), [data]);
+  const [mode, setMode] = useState<JsonMode>('summary');
+  const fullFormatted = useMemo(() => JSON.stringify(data, null, 2), [data]);
+  const summaryFormatted = useMemo(() => JSON.stringify(buildSummary(data), null, 2), [data]);
+  const formatted = mode === 'full' ? fullFormatted : summaryFormatted;
   const lines = useMemo(() => formatted.split('\n'), [formatted]);
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(formatted);
+      await navigator.clipboard.writeText(fullFormatted);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -93,7 +141,7 @@ export function JsonViewer({ data, filename }: { data: NormalizedDocument; filen
   }
 
   function handleDownload() {
-    const blob = new Blob([formatted], { type: 'application/json' });
+    const blob = new Blob([fullFormatted], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -113,9 +161,25 @@ export function JsonViewer({ data, filename }: { data: NormalizedDocument; filen
           <span className="font-mono text-[11px] text-white/40">{lines.length} lines</span>
         </div>
         <div className="flex items-center gap-2">
+          <div role="group" aria-label="JSON view" className="flex rounded-md bg-white/10 p-0.5">
+            {(['summary', 'full'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={mode === option}
+                onClick={() => setMode(option)}
+                className={`rounded px-2.5 py-0.5 text-xs font-medium capitalize transition ${
+                  mode === option ? 'bg-white/25 text-white' : 'text-white/60 hover:text-white/90'
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => void handleCopy()}
+            title="Copies the full JSON"
             className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-white/85 transition hover:bg-white/20"
           >
             {copied ? 'Copied!' : 'Copy'}
@@ -175,16 +239,6 @@ export function Overview({ result }: { result: NormalizedDocument }) {
           ))}
         </Callout>
       ) : null}
-
-      <section>
-        <h4 className="text-base font-semibold text-ink-strong">Metadata</h4>
-        <dl className="mt-3 divide-y divide-surface-line rounded-xl border border-surface-line text-sm">
-          <Meta label="Title" value={result.metadata.title} />
-          <Meta label="Author" value={result.metadata.author} />
-          <Meta label="Format" value={result.metadata.format} />
-          <Meta label="Checksum" value={result.source.checksum} mono />
-        </dl>
-      </section>
 
       <section>
         <div className="flex items-baseline justify-between">
@@ -313,22 +367,105 @@ export function Evidence({ result }: { result: NormalizedDocument }) {
   );
 }
 
+export function ExtractedContent({ result }: { result: NormalizedDocument }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({
+    pages: false,
+    text: false,
+    tables: false,
+    evidence: false,
+  });
+
+  const sections = [
+    {
+      id: 'pages',
+      title: 'Pages',
+      description: 'Page-by-page text, layout blocks, and OCR status',
+      badge: `${result.pages.length} ${result.pages.length === 1 ? 'page' : 'pages'}`,
+      tone: 'bg-notion-blue-bg text-notion-blue-fg',
+      content: <Pages result={result} />,
+    },
+    {
+      id: 'text',
+      title: 'Text',
+      description: 'Full plain-text extracted from the document',
+      badge: result.text ? `${result.text.length.toLocaleString()} chars` : 'Empty',
+      tone: 'bg-notion-green-bg text-notion-green-fg',
+      content: <CodeBlock>{result.text || 'No text extracted.'}</CodeBlock>,
+    },
+    {
+      id: 'tables',
+      title: 'Tables',
+      description: 'Structured rows and columns detected across pages',
+      badge: `${result.tables.length} ${result.tables.length === 1 ? 'table' : 'tables'}`,
+      tone: 'bg-notion-orange-bg text-notion-orange-fg',
+      content: <Tables result={result} />,
+    },
+    {
+      id: 'evidence',
+      title: 'Evidence',
+      description: 'Indexed excerpts with source type and page references',
+      badge: `${result.evidence.length} refs`,
+      tone: 'bg-notion-purple-bg text-notion-purple-fg',
+      content: <Evidence result={result} />,
+    },
+  ];
+
+  const allOpen = sections.every((s) => open[s.id]);
+  const toggle = (id: string) => setOpen((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleAll = () =>
+    setOpen(Object.fromEntries(sections.map((s) => [s.id, !allOpen])));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-ink-muted">Click any card to expand its extracted content.</p>
+        <button
+          type="button"
+          onClick={toggleAll}
+          className="rounded-lg border border-surface-line bg-white px-2.5 py-1 text-xs font-medium text-ink-muted transition hover:bg-surface-sidebar hover:text-ink-strong"
+        >
+          {allOpen ? 'Collapse all' : 'Expand all'}
+        </button>
+      </div>
+      {sections.map((section) => {
+        const isOpen = Boolean(open[section.id]);
+        return (
+          <section
+            key={section.id}
+            className="overflow-hidden rounded-xl border border-surface-line bg-white shadow-card transition hover:border-ink-ghost/70"
+          >
+            <button
+              type="button"
+              onClick={() => toggle(section.id)}
+              aria-expanded={isOpen}
+              className="flex w-full items-center gap-3 px-5 py-4 text-left transition hover:bg-surface-soft/70"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-ink-strong">{section.title}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${section.tone}`}>
+                    {section.badge}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-ink-muted">{section.description}</p>
+              </div>
+              <ChevronRightIcon
+                className={`h-4 w-4 shrink-0 text-ink-faint transition-transform ${isOpen ? 'rotate-90 text-brand' : ''}`}
+              />
+            </button>
+            {isOpen ? <div className="border-t border-surface-line bg-surface-soft/30 p-5">{section.content}</div> : null}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
     <div className={`rounded-xl px-4 py-3.5 ${tone}`}>
       <p className="text-xs font-medium opacity-80">{label}</p>
       <p className="mt-1 text-2xl font-bold tracking-tight text-ink-strong">{value}</p>
-    </div>
-  );
-}
-
-function Meta({ label, value, mono = false }: { label: string; value?: string; mono?: boolean }) {
-  return (
-    <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-3 px-4 py-2.5">
-      <dt className="text-ink-faint">{label}</dt>
-      <dd className={`break-all ${mono ? 'font-mono text-xs leading-5' : ''} ${value ? 'text-ink' : 'text-ink-ghost'}`}>
-        {value || 'Empty'}
-      </dd>
     </div>
   );
 }

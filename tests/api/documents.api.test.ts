@@ -7,6 +7,7 @@ import { DocumentsService } from '../../apps/api/src/documents/documents.service
 import { createDocx, createTextPdf } from '../helpers';
 import { InMemoryDocumentRepository } from './in-memory-repository';
 import { InMemoryFileStorage } from './in-memory-file-storage';
+import { InMemoryJobRepository } from './in-memory-job-repository';
 
 // Keep test output readable. The logger reads LOG_LEVEL at call time.
 process.env.LOG_LEVEL = 'silent';
@@ -28,7 +29,9 @@ describe('Documents API', () => {
   beforeAll(async () => {
     repo = new InMemoryDocumentRepository();
     files = new InMemoryFileStorage();
-    service = new DocumentsService(repo, files);
+    const jobs = new InMemoryJobRepository();
+    service = new DocumentsService(repo, files, jobs, { retryBaseMs: 0 });
+    service.startWorker(20);
     const app = createApp(service);
     server = await new Promise<Server>((resolve) => {
       const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
@@ -68,7 +71,7 @@ describe('Documents API', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       success: true,
-      data: { status: 'ok', milestone: 'document-core' },
+      data: { status: 'ok', milestone: 'configurable-audit-engine' },
     });
   });
 

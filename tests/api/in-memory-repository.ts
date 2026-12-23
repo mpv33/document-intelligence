@@ -1,5 +1,5 @@
 import type { DocumentRecord, NormalizedDocument, ProcessingStatus } from 'shared-types';
-import type { DocumentRepository } from '../../apps/api/src/documents/document.repository';
+import type { DocumentQuery, DocumentRepository } from '../../apps/api/src/documents/document.repository';
 
 /** Test double for the MongoDB store, with the same contract. */
 export class InMemoryDocumentRepository implements DocumentRepository {
@@ -10,10 +10,16 @@ export class InMemoryDocumentRepository implements DocumentRepository {
     return { ...record };
   }
 
-  async list(): Promise<DocumentRecord[]> {
-    return [...this.records.values()]
-      .map(({ result: _result, ...summary }) => summary)
+  async list(query: DocumentQuery): Promise<{ items: DocumentRecord[]; total: number }> {
+    const matching = [...this.records.values()]
+      .filter((record) => !query.status || record.status === query.status)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      items: matching
+        .slice(query.offset, query.offset + query.limit)
+        .map(({ result: _result, ...summary }) => summary),
+      total: matching.length,
+    };
   }
 
   async get(id: string): Promise<DocumentRecord | undefined> {

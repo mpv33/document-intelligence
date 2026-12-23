@@ -8,13 +8,16 @@
     "dev": "tsx watch src/main.ts"
   },
   "dependencies": {
+    "ai-engine": "*",
+    "audit-engine": "*",
     "cors": "^2.8.5",
     "document-engine": "*",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "mongodb": "^7.10.1",
     "multer": "^2.0.2",
-    "shared-types": "*"
+    "shared-types": "*",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

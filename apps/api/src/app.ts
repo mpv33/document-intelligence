@@ -1,11 +1,17 @@
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import multer from 'multer';
+import { createAiRouter } from './ai/ai.routes';
+import type { AiService } from './ai/ai.service';
+import { createAuditRouter } from './audit/audit.routes';
+import type { AuditService } from './audit/audit.service';
 import { apiConfig } from './config';
 import { createDocumentsRouter } from './documents/documents.routes';
 import type { DocumentsService } from './documents/documents.service';
 import { HttpError } from './http';
+import { createJobsRouter } from './jobs/jobs.routes';
 import { logger } from './logger';
+import { openApiSpec, swaggerUiHtml } from './openapi';
 
 const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   if (error instanceof HttpError) {
@@ -38,10 +44,11 @@ const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   });
 };
 
-export function createApp(documents: DocumentsService): Express {
+export function createApp(documents: DocumentsService, ai?: AiService, audit?: AuditService): Express {
   const app = express();
 
   app.use(cors({ origin: apiConfig.corsOrigin }));
+  app.use(express.json({ limit: '1mb' }));
 
   app.use((req, res, next) => {
     const startedAt = Date.now();
@@ -61,13 +68,29 @@ export function createApp(documents: DocumentsService): Express {
       success: true,
       data: {
         status: 'ok',
-        milestone: 'document-core',
+        milestone: 'configurable-audit-engine',
         maxSizeBytes: apiConfig.maxSizeBytes,
+        ...(ai ? { ai: ai.info } : {}),
       },
     });
   });
 
+  app.get('/api/v1/openapi.json', (_req, res) => {
+    res.json(openApiSpec);
+  });
+
+  app.get('/api/v1/docs', (_req, res) => {
+    res.type('html').send(swaggerUiHtml);
+  });
+
   app.use('/api/v1/documents', createDocumentsRouter(documents));
+  app.use('/api/v1/jobs', createJobsRouter(documents));
+  if (ai) {
+    app.use('/api/v1/ai', createAiRouter(ai));
+  }
+  if (audit) {
+    app.use('/api/v1/audit', createAuditRouter(audit));
+  }
 
   app.use((_req, res) => {
     res.status(404).json({
