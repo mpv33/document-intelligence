@@ -1,10 +1,13 @@
 import { Fragment, useState, type ReactNode } from 'react';
+import { publicApiBase } from '../api';
 import type { HealthState } from '../lib/useApiHealth';
 import { CodeBlock } from './CodeBlock';
 import { Footer } from './Footer';
 import { Header } from './Header';
 import { ArrowRightIcon, BracesIcon, DocumentIcon, LinkIcon, ScanIcon, UploadIcon } from './icons';
 import { GradientText, SectionHeading } from './Section';
+
+const DOCS_API = publicApiBase();
 
 /* ------------------------------------------------------------------ data */
 
@@ -96,7 +99,7 @@ const USE_CASES: Array<{
     code: `import express from 'express';
 import { DocumentIntelligenceClient, verifyWebhookSignature } from 'document-intelligence-sdk';
 
-const di = new DocumentIntelligenceClient({ baseUrl: DI_API_URL, apiKey: process.env.DI_API_KEY });
+const di = new DocumentIntelligenceClient({ baseUrl: '${DOCS_API}', apiKey: process.env.DI_API_KEY });
 const app = express();
 
 app.post('/di/webhooks', express.raw({ type: 'application/json' }), (req, res) => {
@@ -225,7 +228,7 @@ Assistant:
     code: `import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { DocumentIntelligenceClient, DocumentIntelligenceError } from 'document-intelligence-sdk';
 
-const di = new DocumentIntelligenceClient({ baseUrl: DI_API_URL, apiKey: process.env.DI_API_KEY, maxRetries: 4 });
+const di = new DocumentIntelligenceClient({ baseUrl: '${DOCS_API}', apiKey: process.env.DI_API_KEY, maxRetries: 4 });
 const files = (await readdir('./archive')).filter((f) => f.endsWith('.pdf'));
 const report = [];
 
@@ -248,7 +251,7 @@ await writeFile('./backfill-report.json', JSON.stringify(report, null, 2));`,
 const QUICKSTART_CODE = `import { DocumentIntelligenceClient } from 'document-intelligence-sdk';
 
 const di = new DocumentIntelligenceClient({
-  baseUrl: 'http://localhost:3001/api/v1',
+  baseUrl: '${DOCS_API}',
   apiKey: process.env.DI_API_KEY,
 });
 

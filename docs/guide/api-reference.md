@@ -60,6 +60,7 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `POST` | `/developer/keys/:id/rotate` | 201 | Issue replacement key and revoke the old one (admin) |
 | `GET` | `/developer/usage` | 200 | Daily per-key request/read/write/error counts. Query: `days` (1–90, default 30; admin). |
 | `GET` | `/webhooks/events` | 200 | Subscribable platform event types |
+| `ALL` | `/mcp` | 200 | Hosted MCP endpoint (Streamable HTTP). Send `Authorization: Bearer dik_…`; add `?readOnly=true` for read tools only. Each tool call is scope-checked like a direct API call. |
 | `GET` | `/webhooks` | 200 | List webhook endpoints (secrets are never returned) |
 | `POST` | `/webhooks` | 201 | Body: `url`, optional `events` (defaults to `['*']`). Returns signing `secret` once. |
 | `DELETE` | `/webhooks/:id` | 200 | Delete a webhook endpoint |

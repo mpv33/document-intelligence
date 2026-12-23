@@ -1,7 +1,7 @@
 # Development-Focused Business Requirements Document
 **Project:** Document Intelligence & Agentic Audit Platform  
 **Document Type:** Development-Focused BRD  
-**Version:** 1.0  
+**Version:** 1.1  
 **Approach:** Milestone-driven, incremental development
 
 ## 1. Project Objective
@@ -297,13 +297,12 @@ The platform will be developed incrementally, with each milestone delivering a w
 - Agent workflow execution.
 - Error handling and retry support.
 
-**C. MCP Server**
-- MCP server implementation.
-- Document processing tools.
-- AI analysis tools.
-- Audit execution tools.
-- Agent workflow tools.
-- Authentication and permission enforcement.
+**C. MCP Server (Hosted & Local)**
+- Hosted remote MCP endpoint (`/api/v1/mcp`) over Streamable HTTP, authenticated with API keys (`Authorization: Bearer` or `X-API-Key`).
+- Local stdio MCP server (`apps/mcp-server`) for local assistant setups.
+- Document processing, AI analysis, audit execution, and agent workflow tools (13 tools total).
+- Read-only mode (`?readOnly=true` on hosted MCP; `DI_MCP_READ_ONLY=true` on stdio) to hide write tools.
+- Per-tool authentication and API key scope enforcement.
 
 **D. Webhooks and Events**
 - Event definitions.
@@ -352,6 +351,57 @@ The platform will be developed incrementally, with each milestone delivering a w
 
 ---
 
+### Milestone 7 — Web Workspace, Multi-Tenant Accounts & Platform Governance
+
+**Objective:** Provide a public-ready web application, self-service multi-tenant accounts, and platform-wide super admin visibility and control.
+
+**Development scope**
+
+**A. Self-Service Accounts & Multi-Tenant Organizations**
+- User registration, sign-in, and sign-out backed by HTTP-only JWT session cookies (`di_session`).
+- Per-IP rate limiting on credential endpoints (`/auth/signup`, `/auth/login`, `/auth/admin/login`).
+- Organization creation, organization switching, and team member management (`org_admin` and `member` roles).
+- Organization-scoped tenancy for documents, API keys, and webhooks, with database-level filtering and per-organization checksum deduplication.
+- Uploader attribution (`uploadedBy`) recorded on every uploaded document.
+
+**B. Platform Super Admin & Governance**
+- Super admin authentication via `PLATFORM_SUPER_ADMIN_KEY` (`/auth/admin/login` issuing a 12-hour super admin session cookie, plus `X-Admin-Token` header support).
+- Cross-organization workspace access allowing the super admin to inspect documents across all organizations or filter by a specific organization.
+- Platform overview (`/admin/overview`) reporting:
+  - Platform totals (organizations, users, documents, storage, API keys, webhooks, requests).
+  - Per-organization breakdown (members, roles, documents, storage, keys, webhooks, 30-day requests, last activity).
+  - Per-user breakdown (organizations, roles, document upload counts, last upload, join date).
+  - Recent uploads across all organizations with direct links to each document.
+
+**C. Web Application & Developer Portal (`apps/web`)**
+- Public landing page and authentication gate (sign-in, sign-up, and platform operator sign-in).
+- Document Workspace: drag-and-drop upload, processing job status, normalized text/table/evidence viewer, file integrity verification, AI Q&A/summarization/classification/extraction, configurable audit runner, and agent workflow execution with human-in-the-loop approvals.
+- Developer Console: self-service API key management, webhook configuration and delivery logs, team management, and the Platform Admin Overview tab.
+- Interactive Developer Documentation (`/docs`) with live deployment API URLs, scroll-spy navigation, REST/SDK/Webhook/MCP guides, and Swagger UI access.
+
+**Core packages / applications**
+- `apps/web`
+- `apps/api/src/modules/accounts`
+- `apps/api/src/modules/admin`
+- `apps/api/src/modules/mcp`
+
+**Deliverables**
+- End-user Document Workspace and Developer Portal.
+- Self-service multi-tenant account and organization management.
+- Super admin session auth, cross-org workspace, and platform usage tracking dashboard.
+- Account, tenancy, and hosted MCP integration tests.
+
+**Acceptance criteria**
+- Users can sign up, create an organization, invite/manage members, and access only their organization's documents, API keys, and webhooks.
+- Identical files uploaded by different organizations remain isolated.
+- Super admin can sign in with `PLATFORM_SUPER_ADMIN_KEY`, view and filter documents across all organizations, and track all users and platform usage from the overview.
+- Regular users cannot access `/admin/*` endpoints.
+- Developer docs automatically reflect the live deployment's API and hosted MCP URLs.
+
+**Milestone outcome:** A complete, multi-tenant, public-ready Document Intelligence platform with end-user workspace, developer portal, and super admin governance.
+
+---
+
 ## 4. Cross-Cutting Engineering Requirements
 
 These requirements apply throughout all milestones rather than being postponed until the final phase.
@@ -362,12 +412,14 @@ These requirements apply throughout all milestones rather than being postponed u
 | Language | TypeScript |
 | Runtime | Node.js |
 | Framework | Node.js (Express) |
+| Web UI | React, Vite, Tailwind CSS |
 | Validation | Zod / JSON Schema |
 | Database | MongoDB |
 | Queue | Redis + BullMQ |
 | Storage | S3-compatible object storage |
 | AI | OpenAI API and Agents SDK behind adapters |
-| MCP | MCP TypeScript SDK |
+| MCP | MCP TypeScript SDK (Hosted Streamable HTTP + Local stdio) |
+| Multi-tenancy & Governance | Organization-scoped tenancy, JWT sessions, Super Admin overview |
 | API documentation | OpenAPI |
 | Testing | Vitest / integration testing |
 | Observability | OpenTelemetry |
@@ -380,6 +432,7 @@ These requirements apply throughout all milestones rather than being postponed u
 document-intelligence-platform/
 ├── apps/
 │   ├── api/
+│   ├── web/
 │   ├── document-worker/
 │   ├── ai-worker/
 │   ├── agent-worker/
@@ -448,6 +501,7 @@ A milestone is complete only when:
 | 4 | Configurable Audit Engine | Document Core + AI Engine |
 | 5 | Agentic AI Engine | AI Engine + Audit Engine |
 | 6 | Developer Platform | Stable platform services and APIs |
+| 7 | Web Workspace, Multi-Tenant Accounts & Platform Governance | Developer Platform + API |
 
 Milestones 2 and 3 can partially overlap after Milestone 1. The primary implementation and release sequence remains as listed.
 

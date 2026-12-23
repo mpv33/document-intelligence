@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react';
-import { apiPath } from '../api';
+import { useEffect, useState, type ReactNode } from 'react';
+import { apiPath, publicApiBase } from '../api';
 import type { HealthState } from '../lib/useApiHealth';
 import { CodeBlock } from './CodeBlock';
 import { Header } from './Header';
 import { ArrowRightIcon } from './icons';
+
+const DOCS_API = publicApiBase();
 
 const NAV = [
   { id: 'quickstart', label: 'Quickstart & Auth' },
@@ -43,6 +45,37 @@ const WEBHOOK_EVENTS = [
 ];
 
 export function DeveloperDocs({ health }: { health: HealthState }) {
+  const [activeId, setActiveId] = useState<string>(() => {
+    const hash = window.location.hash.slice(1);
+    return NAV.some((item) => item.id === hash) ? hash : NAV[0].id;
+  });
+
+  useEffect(() => {
+    const updateActive = () => {
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
+      if (atBottom) {
+        setActiveId(NAV[NAV.length - 1].id);
+        return;
+      }
+      let current: string = NAV[0].id;
+      for (const item of NAV) {
+        const el = document.getElementById(item.id);
+        if (el && el.getBoundingClientRect().top <= 140) {
+          current = item.id;
+        }
+      }
+      setActiveId(current);
+    };
+
+    updateActive();
+    window.addEventListener('scroll', updateActive, { passive: true });
+    window.addEventListener('resize', updateActive, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', updateActive);
+      window.removeEventListener('resize', updateActive);
+    };
+  }, []);
+
   return (
     <div className="min-h-screen bg-white font-sans text-ink">
       <Header health={health} />
@@ -51,15 +84,24 @@ export function DeveloperDocs({ health }: { health: HealthState }) {
         <aside className="hidden lg:block">
           <nav className="sticky top-24 space-y-1">
             <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Guides</p>
-            {NAV.map((item) => (
-              <a
-                key={item.id}
-                href={`#${item.id}`}
-                className="block rounded-lg px-3 py-1.5 text-sm text-ink-muted transition hover:bg-surface-hover hover:text-ink-strong"
-              >
-                {item.label}
-              </a>
-            ))}
+            {NAV.map((item) => {
+              const active = activeId === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  aria-current={active ? 'location' : undefined}
+                  onClick={() => setActiveId(item.id)}
+                  className={`block rounded-lg px-3 py-1.5 text-sm transition ${
+                    active
+                      ? 'bg-surface-hover font-semibold text-ink-strong'
+                      : 'text-ink-muted hover:bg-surface-hover hover:text-ink-strong'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
             <div className="pt-4">
               <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Reference</p>
               <a
@@ -132,11 +174,11 @@ export function DeveloperDocs({ health }: { health: HealthState }) {
               label="Authentication headers"
               code={`# Option A: Bearer token (recommended)
 curl -H "Authorization: Bearer dik_live_your_key" \\
-  http://localhost:3001/api/v1/me
+  ${DOCS_API}/me
 
 # Option B: X-API-Key header
 curl -H "X-API-Key: dik_live_your_key" \\
-  http://localhost:3001/api/v1/me`}
+  ${DOCS_API}/me`}
             />
 
             <p className="text-xs leading-5 text-ink-muted">
@@ -150,28 +192,28 @@ curl -H "X-API-Key: dik_live_your_key" \\
             <CodeBlock
               label="Upload, fetch extracted JSON, ask AI, and start an agent run"
               code={`# 1. Upload a PDF, DOCX, or image (returns 201 with document id)
-curl -X POST http://localhost:3001/api/v1/documents \\
+curl -X POST ${DOCS_API}/documents \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -F "file=@invoice.pdf"
 
 # 2. Fetch the normalized document (pages, tables, layout, evidence)
-curl http://localhost:3001/api/v1/documents/doc_3f1c/result \\
+curl ${DOCS_API}/documents/doc_3f1c/result \\
   -H "Authorization: Bearer $DI_API_KEY"
 
 # 3. Ask a question grounded to evidence IDs
-curl -X POST http://localhost:3001/api/v1/ai/documents/doc_3f1c/qa \\
+curl -X POST ${DOCS_API}/ai/documents/doc_3f1c/qa \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"question": "What is the total amount due and payment deadline?"}'
 
 # 4. Run a multi-step agent workflow
-curl -X POST http://localhost:3001/api/v1/agents/runs \\
+curl -X POST ${DOCS_API}/agents/runs \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"documentId": "doc_3f1c", "workflowId": "full-document-audit"}'
 
 # 5. Approve a run paused at a human checkpoint
-curl -X POST http://localhost:3001/api/v1/agents/runs/agrun_7c2e/approve \\
+curl -X POST ${DOCS_API}/agents/runs/agrun_7c2e/approve \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"approved": true, "reviewer": "ops@company.com"}'`}
@@ -238,7 +280,7 @@ curl -X POST http://localhost:3001/api/v1/agents/runs/agrun_7c2e/approve \\
 import { DocumentIntelligenceClient, DocumentIntelligenceError } from 'document-intelligence-sdk';
 
 const di = new DocumentIntelligenceClient({
-  baseUrl: 'http://localhost:3001/api/v1',
+  baseUrl: '${DOCS_API}',
   apiKey: process.env.DI_API_KEY,
   maxRetries: 2,      // retries GET on 5xx/network and all methods on 429
   timeoutMs: 60_000,
@@ -337,21 +379,43 @@ app.post('/webhooks/di', express.raw({ type: 'application/json' }), (req, res) =
           {/* 5. MCP Server */}
           <DocSection id="mcp" title="5. MCP Server" subtitle="Connect Cursor, Claude Desktop, or any MCP client to Document Intelligence over stdio.">
             <p className="text-sm leading-6 text-ink">
-              The MCP server lives in <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">apps/mcp-server</code> and
-              exposes 13 tools over stdio. Build it once with{' '}
-              <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">npm run build -w mcp-server</code>, then add it to
-              your client&apos;s MCP configuration.
+              The hosted MCP endpoint is{' '}
+              <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">{DOCS_API}/mcp</code>. Add it to Cursor or any
+              MCP client that supports remote servers, with your API key. Nothing to install.
             </p>
 
             <CodeBlock
-              label="Cursor / Claude Desktop MCP configuration"
+              label="Cursor MCP configuration (hosted)"
+              code={`{
+  "mcpServers": {
+    "document-intelligence": {
+      "url": "${DOCS_API}/mcp",
+      "headers": { "Authorization": "Bearer dik_live_your_key" }
+    }
+  }
+}`}
+            />
+
+            <p className="text-xs leading-5 text-ink-muted">
+              Append <code>?readOnly=true</code> to the URL to expose only the read tools. Every tool call runs with your key&apos;s
+              scopes, so a read-only key cannot upload documents or start agent runs.
+            </p>
+
+            <p className="text-sm leading-6 text-ink">
+              To run the server locally over stdio instead, build it with{' '}
+              <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">npm run build -w mcp-server</code> and point your
+              client at the built file.
+            </p>
+
+            <CodeBlock
+              label="Local stdio configuration"
               code={`{
   "mcpServers": {
     "document-intelligence": {
       "command": "node",
       "args": ["/absolute/path/to/document intelligence/apps/mcp-server/dist/index.js"],
       "env": {
-        "DI_API_URL": "http://localhost:3001/api/v1",
+        "DI_API_URL": "${DOCS_API}",
         "DI_API_KEY": "dik_live_your_key",
         "DI_MCP_READ_ONLY": "false"
       }

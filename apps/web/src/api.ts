@@ -25,6 +25,14 @@ export function apiPath(path: string): string {
   return `${API}${path}`;
 }
 
+/**
+ * Absolute API base for code samples shown to developers, e.g. `https://example.com/api/v1`.
+ * Uses `VITE_API_URL` when set, otherwise the origin this page is served from.
+ */
+export function publicApiBase(): string {
+  return API_BASE ? `${API_BASE}/api/v1` : `${window.location.origin}/api/v1`;
+}
+
 function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
   return fetch(input, { ...init, credentials: 'include' });
 }

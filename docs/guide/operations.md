@@ -7,7 +7,7 @@
 | `npm run setup` | Install and build packages |
 | `npm run dev` | Run API (:3001) and web (:5173) |
 | `npm run dev:api` / `dev:web` | Run one side only |
-| `npm test` | Run all tests (163) |
+| `npm test` | Run all tests (168) |
 | `npm run build` | Build packages, API, web |
 
 | Test file | Covers |

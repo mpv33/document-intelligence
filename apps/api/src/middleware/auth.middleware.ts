@@ -89,6 +89,8 @@ function matchesAdminToken(candidate: string | undefined, expected: string): boo
 
 function requiredScope(req: Request): ApiKeyScope {
   if (req.path.startsWith('/developer') || req.path.startsWith('/admin')) return 'admin';
+  // The MCP endpoint only opens a session. Each tool call is a real API request and is scope-checked there.
+  if (req.path === '/mcp') return 'read';
   return req.method === 'GET' || req.method === 'HEAD' ? 'read' : 'write';
 }
 

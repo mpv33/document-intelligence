@@ -8,6 +8,8 @@
     "dev": "tsx watch src/main.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "mcp-server": "*",
     "agent-engine": "*",
     "ai-engine": "*",
     "audit-engine": "*",

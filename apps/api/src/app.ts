@@ -19,6 +19,7 @@ import { createDeveloperRouter } from './modules/developer/developer.routes';
 import { createDocumentsRouter } from './modules/documents/documents.routes';
 import type { DocumentsService } from './modules/documents/documents.service';
 import { createJobsRouter } from './modules/jobs/jobs.routes';
+import { createMcpHandler } from './modules/mcp/mcp.routes';
 import { createWebhooksRouter } from './modules/webhooks/webhook.routes';
 import type { WebhookService } from './modules/webhooks/webhook.service';
 import { openApiSpec, swaggerUiHtml } from './openapi';
@@ -94,6 +95,7 @@ export function createApp(
     }
     app.use(API_PREFIX, createDeveloperRouter(platform.keys));
     app.use(API_PREFIX, createWebhooksRouter(platform.webhooks));
+    app.all(`${API_PREFIX}/mcp`, createMcpHandler(API_PREFIX));
   }
   app.use(`${API_PREFIX}/documents`, createDocumentsRouter(documents));
   app.use(`${API_PREFIX}/jobs`, createJobsRouter(documents));

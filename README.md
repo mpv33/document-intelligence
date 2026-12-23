@@ -59,7 +59,7 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
 - **Scoped API keys & rate limiting:** `dik_live_…` keys stored as SHA-256 hashes with `read`, `write`, and `admin` scopes, rotation, revocation, per-key daily usage metering, and fixed-window rate limiting (`429` + `Retry-After`).
 - **Signed webhooks:** register endpoints for platform events (`document.processed`, `document.failed`, `audit.completed`, `agent.run.*`, `webhook.test`) with `DI-Signature` HMAC-SHA256 verification, replay-window protection, exponential-backoff retries, SSRF URL policy, and delivery logs.
 - **TypeScript SDK (`packages/sdk`):** typed client covering documents, jobs, AI, audit, agents, webhooks, and developer keys, with `waitForDocument` polling, GET retries, and `verifyWebhookSignature`.
-- **MCP server (`apps/mcp-server`):** Model Context Protocol server over stdio exposing 13 tools to AI assistants, with `DI_MCP_READ_ONLY=true` support.
+- **MCP:** Hosted endpoint at `/api/v1/mcp` (Streamable HTTP, API key in `Authorization: Bearer`, `?readOnly=true` for read tools). Also available locally over stdio from `apps/mcp-server`. Both expose 13 tools to AI assistants.
 - **Developer console (`/developer`):** manage API keys (one-time plaintext reveal), webhooks (one-time secret reveal, test delivery, delivery log), team members, 30-day usage, and (with `PLATFORM_SUPER_ADMIN_KEY`) platform-wide admin overview.
 
 ---

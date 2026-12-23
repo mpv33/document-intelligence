@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from 'react';
+import { publicApiBase } from '../api';
 import { ArrowRightIcon, BracesIcon, LinkIcon, ScanIcon, SearchIcon } from './icons';
 import { GradientText, SectionHeading } from './Section';
+
+const DOCS_API = publicApiBase();
 
 const PILLARS: Array<{ title: string; body: string; icon: ReactNode; tone: string }> = [
   {
@@ -45,10 +48,10 @@ const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactN
         <C># Upload a document</C>
         {'\n'}
         <K>curl</K> -H <S>"Authorization: Bearer $DI_API_KEY"</S> \{'\n'}
-        {'  '}-F <S>"file=@invoice.pdf"</S> localhost:3001/api/v1/documents{'\n\n'}
+        {'  '}-F <S>"file=@invoice.pdf"</S> {DOCS_API}/documents{'\n\n'}
         <C># Start an agent workflow</C>
         {'\n'}
-        <K>curl</K> -X POST localhost:3001/api/v1/agents/runs \{'\n'}
+        <K>curl</K> -X POST {DOCS_API}/agents/runs \{'\n'}
         {'  '}-H <S>"Authorization: Bearer $DI_API_KEY"</S> \{'\n'}
         {'  '}-d <S>'{'{'}"documentId":"doc_3f1c","workflowId":"full-document-audit"{'}'}'</S>
       </>
@@ -80,10 +83,9 @@ const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactN
         {'{\n  '}
         <S>"mcpServers"</S>: {'{\n    '}
         <S>"document-intelligence"</S>: {'{\n      '}
-        <S>"command"</S>: <S>"node"</S>,{'\n      '}
-        <S>"args"</S>: [<S>"apps/mcp-server/dist/index.js"</S>],{'\n      '}
-        <S>"env"</S>: {'{ '}
-        <S>"DI_API_KEY"</S>: <S>"dik_live_…"</S>
+        <S>"url"</S>: <S>"{DOCS_API}/mcp"</S>,{'\n      '}
+        <S>"headers"</S>: {'{ '}
+        <S>"Authorization"</S>: <S>"Bearer dik_live_…"</S>
         {' }\n    }\n  }\n}'}
       </>
     ),
