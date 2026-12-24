@@ -96,9 +96,9 @@ describe('MCP server', () => {
   it('calls read tools through the API with the key it was given', async () => {
     const session = await connect(readKey, false);
     try {
-      const result = await session.client.callTool({ name: 'whoami', arguments: {} });
+      const result = await session.client.callTool({ name: 'list_documents', arguments: { limit: 5 } });
       expect(result.isError).toBeFalsy();
-      expect(textOf(result)).toContain('"scopes": [\n    "read"\n  ]');
+      expect(JSON.parse(textOf(result))).toHaveProperty('data');
     } finally {
       await session.close();
     }
@@ -121,7 +121,7 @@ describe('MCP server', () => {
   it('refuses disabled tools even when called directly', async () => {
     const session = await connect(readKey, true);
     try {
-      const result = await session.client.callTool({ name: 'run_audit', arguments: { documentId: 'doc_x', configId: 'acfg_x' } });
+      const result = await session.client.callTool({ name: 'run_audit', arguments: { documentId: 'doc_x', instructions: 'Total must equal subtotal plus tax.' } });
       expect(result.isError).toBe(true);
       expect(textOf(result)).toContain('disabled');
     } finally {

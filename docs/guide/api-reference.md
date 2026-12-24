@@ -25,7 +25,17 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `GET` | `/documents/:id/file` | 200 | Original file. Inline for PDF/images, attachment otherwise; `?download=1` forces download. Sent with `Content-Security-Policy: sandbox`. |
 | `GET` | `/documents/:id/verify` | 200 | `{ sha256, expectedSha256, valid }`: stored original vs. processed checksum. 409 while processing. |
 | `DELETE` | `/documents/:id` | 200 | Delete record, result, original, and its jobs |
-| `GET` | `/jobs` | 200 | Newest first. Query: `limit` (1–200, default 50), `offset`, `status` (`queued`, `running`, `succeeded`, `failed`), `documentId`. |
+| `POST` | `/documents/:id/fields` | 201 | Body: `prompt` (≤ 2000 chars). The LLM interprets the prompt into typed fields, then answers each from the extracted JSON only. Returns `{ prompt, fields[{name,type,description}], values{name:{value, evidenceIds, reason?}}, model, promptVersion, contextTrimmed }`. Missing values are `null` with a `reason`. 409 while processing. |
+| `GET` | `/documents/:id/fields` | 200 | Previous field runs, newest first. Query: `limit` (1–100, default 20). |
+| `GET` | `/audit-templates` | 200 | Starter audit instructions: `invoice`, `contract`, `document-quality`. |
+| `POST` | `/documents/:id/audits` | 201 | Body: `instructions` (≤ 6000 chars) and/or `templateId`. Returns checks, findings (`passed`, `failed`, `not_applicable`; severity; explanation; evidence IDs; `computed` values for arithmetic and date checks) and an outcome (`passed`, `needs_review`, `failed`). |
+| `GET` | `/documents/:id/audits` | 200 | Audit runs for a document, newest first. |
+| `GET` | `/audits/:runId` | 200 | One audit run. |
+| `PATCH` | `/audits/:runId/findings/:findingId` | 200 | Body: `status` (`accepted` or `dismissed`), optional `note`. Recomputes the outcome: dismissed findings no longer count; an accepted failed finding fails the audit. |
+| `GET` | `/saved-prompts` | 200 | Saved prompts and audit instructions for your organization. Query: `kind` (`fields` or `audit`). |
+| `POST` | `/saved-prompts` | 201 | Body: `kind`, `name`, `text`. |
+| `DELETE` | `/saved-prompts/:id` | 200 | Delete a saved prompt from your organization. |
+| `GET` | `/jobs` | 200 | Newest first. Query: `limit` (1–200, default 50), `offset`, `status` (`queued`, `running`, `succeeded`, `failed`), `documentId`. Organization-scoped callers must pass a `documentId` they own (400 `DOCUMENT_ID_REQUIRED`). |
 | `GET` | `/jobs/:id` | 200 | One job: `status`, `attempts`, `maxAttempts`, `runAt`, `lastError`, timestamps |
 | `POST` | `/jobs/:id/retry` | 202 | Re-queues a `failed` job with a fresh attempt budget. 409 `JOB_NOT_FAILED` otherwise. |
 | `POST` | `/ai/documents/:id/classify` | 200 | Body (optional): `candidateLabels`, `model`. |

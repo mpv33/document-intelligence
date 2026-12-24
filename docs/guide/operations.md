@@ -7,7 +7,7 @@
 | `npm run setup` | Install and build packages |
 | `npm run dev` | Run API (:3001) and web (:5173) |
 | `npm run dev:api` / `dev:web` | Run one side only |
-| `npm test` | Run all tests (174) |
+| `npm test` | Run all tests (186) |
 | `npm run build` | Build packages, API, web |
 
 | Test file | Covers |
@@ -29,6 +29,9 @@
 | `tests/api/developer.api.test.ts` | Developer platform: API key auth, scopes, rotation, revocation, usage metering, rate limiting (`429`), signed webhook delivery & retries |
 | `tests/sdk/sdk.test.ts` | SDK end-to-end against live API: upload, `waitForDocument`, error handling, retries, key rotation, signed webhook receipt |
 | `tests/mcp/mcp.test.ts` | MCP server over in-memory transport: tool listing, read-only mode, scope enforcement, upload & read |
+| `tests/mcp/intelligence-flow.test.ts` | Custom fields and AI audit through the SDK (`documents.fields`, `audits.*`) and the MCP tools `extract_fields`, `run_audit`, `get_audit` |
+| `tests/unit/prompt-fields-audit.test.ts` | Custom fields: prompt interpretation, answers with evidence, null reasons, type coercion, retries, prompt fencing, context trimming. AI audit: code-computed totals and dates, outcome rules |
+| `tests/api/intelligence.api.test.ts` | Fields, audits, review, templates and saved prompts over HTTP; scopes; 409 while processing; organization isolation for runs, documents and jobs; OpenAPI paths |
 
 API tests use in-memory repositories and storage, so they need no database. `FlakyFileStorage` simulates storage outages for retry tests. Fixtures are generated in memory (`tests/helpers.ts`).
 

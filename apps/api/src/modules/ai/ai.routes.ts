@@ -37,7 +37,7 @@ const compareBodySchema = z.object({
 
 const listExecutionsQuerySchema = z.object({
   documentId: z.string().min(1).optional(),
-  operation: z.enum(['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze']).optional(),
+  operation: z.enum(['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze', 'field_interpret', 'field_answer', 'audit_plan', 'audit_evaluate']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });

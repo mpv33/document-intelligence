@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  AiAuditCheck,
+  AiAuditFinding,
+  AiAuditOutcome,
   AiExecutionMetadata,
   AiOperation,
+  PromptField,
+  PromptFieldValue,
   AiResult,
   AiStatement,
   AnalysisResult,
@@ -17,19 +22,32 @@ import type { z } from 'zod';
 import {
   PROMPT_REGISTRY,
   buildAnalyzePrompt,
+  buildAuditEvaluatePrompt,
+  buildAuditPlanPrompt,
   buildClassifyPrompt,
   buildComparePrompt,
   buildExtractPrompt,
+  buildFieldAnswerPrompt,
+  buildFieldInterpretPrompt,
   buildQaPrompt,
+  buildSuggestPrompt,
   buildSummarizePrompt,
 } from './prompts';
 import { AiProviderError, type AiProvider } from './providers/types';
+import { deriveAiAuditOutcome, evaluateComparison } from './ai-audit';
+import { coerceFieldValue, normalizePromptFields, toFieldName } from './prompt-fields';
+import { formatRawContext } from './raw-context';
 import {
   analysisOutputSchema,
+  auditEvaluateOutputSchema,
+  auditPlanOutputSchema,
+  fieldAnswerOutputSchema,
+  fieldInterpretOutputSchema,
   classificationOutputSchema,
   comparisonOutputSchema,
   extractionOutputSchema,
   qaOutputSchema,
+  suggestionsOutputSchema,
   summaryOutputSchema,
 } from './schemas';
 import { filterEvidenceIds } from 'evidence-engine';
@@ -70,6 +88,52 @@ function evidenceSet(docs: NormalizedDocument[]): Set<string> {
 
 function groundStatements<T extends { evidenceIds: string[] }>(items: T[], allowed: Set<string>): T[] {
   return items.map((item) => ({ ...item, evidenceIds: filterEvidenceIds(item.evidenceIds, allowed) }));
+}
+
+function groundFieldValues(
+  fields: PromptField[],
+  raw: Record<string, { value?: unknown; confidence?: number; evidenceIds: string[]; reason?: string }>,
+  allowed: Set<string>,
+): Record<string, PromptFieldValue> {
+  const values: Record<string, PromptFieldValue> = {};
+  for (const field of fields) {
+    const entry = raw[field.name];
+    values[field.name] = coerceFieldValue(
+      field.type,
+      entry ? { ...entry, evidenceIds: filterEvidenceIds(entry.evidenceIds, allowed) } : undefined,
+    );
+  }
+  return values;
+}
+
+export interface PromptFieldsResult {
+  fields: PromptField[];
+  values: Record<string, PromptFieldValue>;
+  contextTrimmed: boolean;
+  executions: AiExecutionMetadata[];
+}
+
+export interface AiAuditResult {
+  checks: AiAuditCheck[];
+  findings: AiAuditFinding[];
+  outcome: AiAuditOutcome;
+  summary: string;
+  contextTrimmed: boolean;
+  executions: AiExecutionMetadata[];
+}
+
+export interface DocumentSuggestionsResult {
+  documentType: string;
+  fieldsPlaceholder: string;
+  fieldsSuggestions: string[];
+  auditPlaceholder: string;
+  auditSuggestions: string[];
+  execution: AiExecutionMetadata;
+}
+
+/** "name@version" of every prompt used, e.g. for a field or audit run record. */
+export function describePromptVersions(executions: AiExecutionMetadata[]): string {
+  return executions.map((execution) => `${execution.promptName}@${execution.promptVersion}`).join(' + ');
 }
 
 function isRetryable(error: unknown): boolean {
@@ -227,6 +291,161 @@ export class AiEngine {
     return {
       data: { overview: data.overview, findings: groundStatements(data.findings, evidenceSet([doc])) },
       execution,
+    };
+  }
+
+  /** Step 1 of custom fields: turn the plain-language prompt into typed fields. */
+  async interpretFields(
+    doc: NormalizedDocument,
+    prompt: string,
+    options: { model?: string } = {},
+  ): Promise<AiResult<{ fields: PromptField[] }>> {
+    if (!prompt.trim()) throw new AiEngineError('EMPTY_PROMPT', 'Prompt cannot be empty.');
+    const { data, execution } = await this.execute(
+      'field_interpret',
+      buildFieldInterpretPrompt(prompt.trim(), doc),
+      fieldInterpretOutputSchema,
+      options.model,
+    );
+    return { data: { fields: normalizePromptFields(data.fields) }, execution };
+  }
+
+  /** Step 2 of custom fields: answer each field only from the raw extracted JSON. */
+  async answerFields(
+    doc: NormalizedDocument,
+    fields: PromptField[],
+    options: { model?: string; query?: string; maxContextChars?: number } = {},
+  ): Promise<AiResult<{ values: Record<string, PromptFieldValue>; contextTrimmed: boolean }>> {
+    const query = options.query ?? fields.map((field) => `${field.name} ${field.description}`).join(' ');
+    const context = formatRawContext(doc, query, options.maxContextChars);
+    const { data, execution } = await this.execute(
+      'field_answer',
+      buildFieldAnswerPrompt(fields, context.json),
+      fieldAnswerOutputSchema,
+      options.model,
+    );
+    return { data: { values: groundFieldValues(fields, data.values, evidenceSet([doc])), contextTrimmed: context.trimmed }, execution };
+  }
+
+  async extractPromptFields(
+    doc: NormalizedDocument,
+    prompt: string,
+    options: { model?: string; maxContextChars?: number } = {},
+  ): Promise<PromptFieldsResult> {
+    const interpreted = await this.interpretFields(doc, prompt, options);
+    const answered = await this.answerFields(doc, interpreted.data.fields, { ...options, query: prompt });
+    return {
+      fields: interpreted.data.fields,
+      values: answered.data.values,
+      contextTrimmed: answered.data.contextTrimmed,
+      executions: [interpreted.execution, answered.execution],
+    };
+  }
+
+  /**
+   * AI audit: the LLM plans a checklist from the instructions, then reads values and
+   * judges the non-numeric checks. Arithmetic and date comparisons are computed in code.
+   */
+  async runAudit(
+    doc: NormalizedDocument,
+    instructions: string,
+    options: { model?: string; maxContextChars?: number } = {},
+  ): Promise<AiAuditResult> {
+    if (!instructions.trim()) throw new AiEngineError('EMPTY_INSTRUCTIONS', 'Audit instructions cannot be empty.');
+
+    const plan = await this.execute(
+      'audit_plan',
+      buildAuditPlanPrompt(instructions.trim(), doc),
+      auditPlanOutputSchema,
+      options.model,
+    );
+
+    const fields = normalizePromptFields(
+      plan.data.fields.map((field) => ({ ...field, type: field.type === 'date' ? 'date' : 'number' })),
+    );
+    const fieldNames = new Set(fields.map((field) => field.name));
+    const checks: AiAuditCheck[] = plan.data.checks.map((check, idx) => {
+      const id = `chk_${idx + 1}`;
+      const comparison = check.comparison
+        ? {
+            ...check.comparison,
+            left: check.comparison.left.map(toFieldName),
+            right: check.comparison.right.map(toFieldName),
+          }
+        : undefined;
+      const usable =
+        check.kind === 'compare' &&
+        comparison &&
+        [...comparison.left, ...comparison.right].every((name) => fieldNames.has(name)) &&
+        (comparison.valueType === 'number' || (comparison.left.length === 1 && comparison.right.length === 1));
+      return usable
+        ? { id, description: check.description, severity: check.severity, kind: 'compare', comparison }
+        : { id, description: check.description, severity: check.severity, kind: 'judgement' };
+    });
+
+    const usedFields = fields.filter((field) =>
+      checks.some((check) => check.comparison && [...check.comparison.left, ...check.comparison.right].includes(field.name)),
+    );
+    const judgementChecks = checks
+      .filter((check) => check.kind === 'judgement')
+      .map((check) => ({ id: check.id, description: check.description }));
+    const query = `${instructions} ${usedFields.map((field) => field.description).join(' ')}`;
+    const context = formatRawContext(doc, query, options.maxContextChars);
+
+    const evaluation = await this.execute(
+      'audit_evaluate',
+      buildAuditEvaluatePrompt(judgementChecks, usedFields, context.json),
+      auditEvaluateOutputSchema,
+      options.model,
+    );
+
+    const allowed = evidenceSet([doc]);
+    const values = groundFieldValues(usedFields, evaluation.data.values, allowed);
+    const results = new Map(evaluation.data.results.map((item) => [item.checkId, item]));
+
+    const findings: AiAuditFinding[] = checks.map((check, idx) => {
+      const base = { id: `fnd_${idx + 1}`, checkId: check.id, description: check.description, severity: check.severity };
+      if (check.kind === 'compare' && check.comparison) {
+        const outcome = evaluateComparison(check.comparison, values);
+        return { ...base, ...outcome };
+      }
+      const judged = results.get(check.id);
+      if (!judged) {
+        return {
+          ...base,
+          result: 'not_applicable',
+          explanation: 'The model did not return a result for this check.',
+          evidenceIds: [],
+        };
+      }
+      return {
+        ...base,
+        result: judged.result,
+        explanation: judged.explanation || 'No explanation returned.',
+        evidenceIds: filterEvidenceIds(judged.evidenceIds, allowed),
+      };
+    });
+
+    return {
+      checks,
+      findings,
+      outcome: deriveAiAuditOutcome(findings),
+      summary: evaluation.data.summary.trim(),
+      contextTrimmed: context.trimmed,
+      executions: [plan.execution, evaluation.execution],
+    };
+  }
+
+  async suggestForDocument(doc: NormalizedDocument): Promise<DocumentSuggestionsResult> {
+    const context = formatRawContext(doc, '');
+    const result = await this.execute(
+      'suggest',
+      buildSuggestPrompt(context.json),
+      suggestionsOutputSchema,
+    );
+    return {
+      ...result.data,
+      execution: result.execution,
     };
   }
 

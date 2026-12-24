@@ -1,5 +1,8 @@
 import type {
   AgentWorkflowDefinition,
+  AiAuditFindingReview,
+  AiAuditRun,
+  AiAuditTemplate,
   AgentWorkflowRun,
   ApiKeyRecord,
   ApiKeyScope,
@@ -8,6 +11,10 @@ import type {
   CreatedApiKey,
   CreatedWebhookEndpoint,
   DocumentRecord,
+  DocumentSuggestions,
+  FieldReviewStatus,
+  FieldRun,
+  FieldValueReview,
   JobRecord,
   NormalizedDocument,
   PlatformEventType,
@@ -66,6 +73,7 @@ export class DocumentIntelligenceClient {
   readonly jobs: JobsApi;
   readonly ai: AiApi;
   readonly audit: AuditApi;
+  readonly audits: AuditsApi;
   readonly agents: AgentsApi;
   readonly webhooks: WebhooksApi;
   readonly developer: DeveloperApi;
@@ -77,6 +85,7 @@ export class DocumentIntelligenceClient {
     this.jobs = new JobsApi(this);
     this.ai = new AiApi(this);
     this.audit = new AuditApi(this);
+    this.audits = new AuditsApi(this);
     this.agents = new AgentsApi(this);
     this.webhooks = new WebhooksApi(this);
     this.developer = new DeveloperApi(this);
@@ -192,6 +201,45 @@ export class DocumentsApi extends Resource {
     return this.client.request<JobRecord>(`/documents/${encodeURIComponent(id)}/reprocess`, { method: 'POST' });
   }
 
+  /**
+   * Custom fields from a plain-language prompt, answered only from the extracted JSON.
+   * Each value cites evidence IDs; values not in the document are null with a reason.
+   */
+  fields(id: string, prompt: string): Promise<FieldRun> {
+    return this.client.request<FieldRun>(`/documents/${encodeURIComponent(id)}/fields`, {
+      method: 'POST',
+      body: { prompt },
+    });
+  }
+
+  /** Previous field runs for a document, newest first. */
+  fieldRuns(id: string, query: { limit?: number } = {}): Promise<FieldRun[]> {
+    return this.client.request<FieldRun[]>(`/documents/${encodeURIComponent(id)}/fields`, { query });
+  }
+
+  /** Approves, edits, or rejects one extracted value (human-in-the-loop review). */
+  reviewField(
+    id: string,
+    runId: string,
+    fieldName: string,
+    decision: { status: FieldReviewStatus; editedValue?: FieldValueReview['editedValue']; note?: string },
+  ): Promise<FieldRun> {
+    return this.client.request<FieldRun>(
+      `/documents/${encodeURIComponent(id)}/fields/${encodeURIComponent(runId)}/values/${encodeURIComponent(fieldName)}`,
+      { method: 'PATCH', body: decision },
+    );
+  }
+
+  /** AI-generated field and audit prompt suggestions tailored to this document. */
+  suggestions(id: string): Promise<DocumentSuggestions> {
+    return this.client.request<DocumentSuggestions>(`/documents/${encodeURIComponent(id)}/suggestions`);
+  }
+
+  /** Re-hashes the stored original and compares it with the checksum recorded at processing time. */
+  verify(id: string): Promise<{ documentId: string; sizeBytes: number; sha256: string; expectedSha256: string; valid: boolean }> {
+    return this.client.request(`/documents/${encodeURIComponent(id)}/verify`);
+  }
+
   /** Polls until the document reaches `completed`, `partial`, or `failed`, or the timeout expires. */
   async waitForDocument(id: string, options: WaitOptions = {}): Promise<DocumentRecord> {
     const deadline = Date.now() + (options.timeoutMs ?? 120_000);
@@ -271,6 +319,43 @@ export class AuditApi extends Resource {
 
   reviewFinding(runId: string, findingId: string, body: { status: 'open' | 'confirmed' | 'dismissed' | 'resolved'; reviewer?: string; note?: string }): Promise<unknown> {
     return this.client.request(`/audit/runs/${encodeURIComponent(runId)}/findings/${encodeURIComponent(findingId)}`, { method: 'PATCH', body });
+  }
+}
+
+/** AI-powered audits from plain-language instructions. */
+export class AuditsApi extends Resource {
+  /** Runs an audit. Pass `instructions`, a starter `templateId`, or both (instructions win). */
+  run(documentId: string, input: { instructions?: string; templateId?: string }): Promise<AiAuditRun> {
+    return this.client.request<AiAuditRun>(`/documents/${encodeURIComponent(documentId)}/audits`, {
+      method: 'POST',
+      body: input,
+    });
+  }
+
+  /** Audit runs for a document, newest first. */
+  list(documentId: string, query: { limit?: number } = {}): Promise<AiAuditRun[]> {
+    return this.client.request<AiAuditRun[]>(`/documents/${encodeURIComponent(documentId)}/audits`, { query });
+  }
+
+  get(runId: string): Promise<AiAuditRun> {
+    return this.client.request<AiAuditRun>(`/audits/${encodeURIComponent(runId)}`);
+  }
+
+  /** Accepts or dismisses a finding; the run's outcome is recomputed. */
+  review(
+    runId: string,
+    findingId: string,
+    decision: { status: AiAuditFindingReview['status']; note?: string },
+  ): Promise<AiAuditRun> {
+    return this.client.request<AiAuditRun>(
+      `/audits/${encodeURIComponent(runId)}/findings/${encodeURIComponent(findingId)}`,
+      { method: 'PATCH', body: decision },
+    );
+  }
+
+  /** Starter instructions: invoice, contract, document quality. */
+  templates(): Promise<AiAuditTemplate[]> {
+    return this.client.request<AiAuditTemplate[]>('/audit-templates');
   }
 }
 

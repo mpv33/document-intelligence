@@ -261,7 +261,18 @@ export interface ApiErrorBody {
   };
 }
 
-export type AiOperation = 'classify' | 'extract' | 'summarize' | 'qa' | 'compare' | 'analyze';
+export type AiOperation =
+  | 'classify'
+  | 'extract'
+  | 'summarize'
+  | 'qa'
+  | 'compare'
+  | 'analyze'
+  | 'field_interpret'
+  | 'field_answer'
+  | 'audit_plan'
+  | 'audit_evaluate'
+  | 'suggest';
 
 export type AiStatementKind = 'fact' | 'inference';
 
@@ -372,6 +383,159 @@ export interface AiExecutionRecord {
   attempts: number;
   usage?: AiUsage;
   error?: { code: string; message: string };
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Custom fields by prompt
+// ---------------------------------------------------------------------------
+
+export type PromptFieldType = 'string' | 'number' | 'boolean' | 'date' | 'string[]';
+
+export interface PromptField {
+  name: string;
+  type: PromptFieldType;
+  description: string;
+}
+
+export type FieldReviewStatus = 'approved' | 'edited' | 'rejected';
+
+export interface FieldValueReview {
+  status: FieldReviewStatus;
+  /** Present when status is 'edited': the reviewer-corrected value. */
+  editedValue?: string | number | boolean | string[] | null;
+  reviewedBy?: string;
+  note?: string;
+  reviewedAt: string;
+}
+
+export interface PromptFieldValue {
+  value: string | number | boolean | string[] | null;
+  /** Model confidence score between 0 and 1 when a value is found. */
+  confidence?: number;
+  evidenceIds: string[];
+  /** Present when value is null: why the value could not be answered from the document. */
+  reason?: string;
+  /** Human-in-the-loop approval record when reviewed. */
+  review?: FieldValueReview;
+}
+
+export interface FieldRun {
+  id: string;
+  documentId: string;
+  orgId?: string;
+  createdBy?: string;
+  prompt: string;
+  fields: PromptField[];
+  values: Record<string, PromptFieldValue>;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  /** True when the extracted JSON was too large and only the most relevant parts were sent. */
+  contextTrimmed: boolean;
+  durationMs: number;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// AI-powered audit
+// ---------------------------------------------------------------------------
+
+export type AiAuditCheckResult = 'passed' | 'failed' | 'not_applicable';
+export type AiAuditSeverity = 'low' | 'medium' | 'high' | 'critical';
+export type AiAuditOutcome = 'passed' | 'needs_review' | 'failed';
+export type AiAuditCompareOperator = 'eq' | 'gt' | 'gte' | 'lt' | 'lte';
+
+/**
+ * A check whose result is computed by code: the LLM only extracts the named
+ * values, and the sums or dates are compared deterministically.
+ */
+export interface AiAuditComparison {
+  valueType: 'number' | 'date';
+  /** Field names summed (numbers) or a single field (dates) on each side. */
+  left: string[];
+  operator: AiAuditCompareOperator;
+  right: string[];
+}
+
+export interface AiAuditCheck {
+  id: string;
+  description: string;
+  severity: AiAuditSeverity;
+  kind: 'judgement' | 'compare';
+  comparison?: AiAuditComparison;
+}
+
+export interface AiAuditFindingReview {
+  status: 'accepted' | 'dismissed';
+  note?: string;
+  reviewedBy?: string;
+  reviewedAt: string;
+}
+
+export interface AiAuditFinding {
+  id: string;
+  checkId: string;
+  description: string;
+  severity: AiAuditSeverity;
+  result: AiAuditCheckResult;
+  explanation: string;
+  evidenceIds: string[];
+  /** Values used by a code-computed comparison. */
+  computed?: {
+    values: Record<string, string | number | null>;
+    left: string | number | null;
+    right: string | number | null;
+  };
+  review?: AiAuditFindingReview;
+}
+
+export interface AiAuditRun {
+  id: string;
+  documentId: string;
+  orgId?: string;
+  createdBy?: string;
+  instructions: string;
+  templateId?: string;
+  checks: AiAuditCheck[];
+  findings: AiAuditFinding[];
+  outcome: AiAuditOutcome;
+  summary: string;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  contextTrimmed: boolean;
+  durationMs: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiAuditTemplate {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+}
+
+export interface DocumentSuggestions {
+  documentId: string;
+  documentType: string;
+  fieldsPlaceholder: string;
+  fieldsSuggestions: string[];
+  auditPlaceholder: string;
+  auditSuggestions: string[];
+  provider: string;
+  model: string;
+  generatedAt: string;
+}
+
+export interface SavedPrompt {
+  id: string;
+  orgId?: string;
+  kind: 'fields' | 'audit';
+  name: string;
+  text: string;
+  createdBy?: string;
   createdAt: string;
 }
 

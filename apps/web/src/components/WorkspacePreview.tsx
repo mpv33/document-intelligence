@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRightIcon, DocumentIcon } from './icons';
 import { SectionHeading } from './Section';
 
-type PreviewStep = 'overview' | 'ai' | 'audit' | 'agents';
+type PreviewStep = 'overview' | 'fields' | 'audit' | 'review';
 
 const STEPS: Array<{ id: PreviewStep; label: string; caption: string; url: string }> = [
   {
@@ -12,31 +12,31 @@ const STEPS: Array<{ id: PreviewStep; label: string; caption: string; url: strin
     url: '/workspace/doc_9a4f/overview',
   },
   {
-    id: 'ai',
-    label: '2. Understand',
-    caption: 'Ask questions and get answers linked back to document evidence.',
-    url: '/workspace/doc_9a4f/ai',
+    id: 'fields',
+    label: '2. Custom fields',
+    caption: 'Ask in plain English and get typed values, each with a source and confidence.',
+    url: '/workspace/doc_9a4f/fields',
   },
   {
     id: 'audit',
-    label: '3. Audit',
-    caption: 'Template rules, normalized values, and pass/fail findings.',
+    label: '3. AI audit',
+    caption: 'Suggested checks, with totals and dates calculated by code.',
     url: '/workspace/doc_9a4f/audit',
   },
   {
-    id: 'agents',
-    label: '4. Automate',
-    caption: 'Agents run the review in parallel and pause for your approval.',
-    url: '/workspace/doc_9a4f/agents',
+    id: 'review',
+    label: '4. Review',
+    caption: 'Anything under 85% confidence waits for a person to approve it.',
+    url: '/workspace/doc_9a4f/fields',
   },
 ];
 
 const TABS: Array<{ id: string; label: string; step?: PreviewStep }> = [
   { id: 'overview', label: 'Overview', step: 'overview' },
   { id: 'extracted', label: 'Extracted' },
-  { id: 'audit', label: 'Audit', step: 'audit' },
-  { id: 'agents', label: 'Agents', step: 'agents' },
-  { id: 'ai', label: 'Ask AI', step: 'ai' },
+  { id: 'fields', label: 'Custom fields', step: 'fields' },
+  { id: 'audit', label: 'AI audit', step: 'audit' },
+  { id: 'review', label: 'History', step: 'review' },
 ];
 
 const CYCLE_MS = 3800;
@@ -65,7 +65,7 @@ export function WorkspacePreview() {
           eyebrow="Product tour"
           tone="bg-notion-orange-bg text-notion-orange-fg"
           title="One workspace for the whole document."
-          description="Follow one invoice through every step: extract it, ask about it, audit it, and let agents finish the review."
+          description="Follow one candidate resume through every step: extract it, pull the fields you need, audit it against role rules, and approve what AI is unsure of."
         />
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
@@ -121,7 +121,7 @@ export function WorkspacePreview() {
               <p className="mt-4 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Documents (3)</p>
               <div className="mt-1.5 space-y-1">
                 {[
-                  { name: 'invoice-2026-04.pdf', meta: 'PDF · 420 KB', active: true },
+                  { name: 'priya-sharma-resume-2026.pdf', meta: 'PDF · 3.3 KB', active: true },
                   { name: 'vendor-msa.docx', meta: 'DOCX · 1.2 MB', active: false },
                   { name: 'kyc-passport.png', meta: 'PNG · 890 KB', active: false },
                 ].map((doc) => (
@@ -147,10 +147,10 @@ export function WorkspacePreview() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-line pb-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-ink-strong">invoice-2026-04.pdf</span>
+                    <span className="text-sm font-bold text-ink-strong">priya-sharma-resume-2026.pdf</span>
                     <span className="rounded bg-notion-green-bg px-1.5 py-0.5 text-[10px] font-medium text-notion-green-fg">Completed</span>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-ink-faint">PDF · 420 KB · 2 pages · 48 evidence spans</p>
+                  <p className="mt-0.5 text-[11px] text-ink-faint">PDF · 3.3 KB · 1 page · 8 evidence spans</p>
                 </div>
                 <div className="flex flex-wrap gap-1 text-[11px]">
                   {TABS.map((tab) => (
@@ -205,75 +205,68 @@ export function WorkspacePreview() {
                 ) : current.id === 'audit' ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between rounded-xl bg-notion-green-bg px-3.5 py-2.5 text-xs text-notion-green-fg">
-                      <span className="font-semibold">Pass · 7/7 checks passed</span>
-                      <span className="text-[11px] opacity-80">Invoice audit template</span>
+                      <span className="font-semibold">2 passed · 1 needs review</span>
+                      <span className="text-[11px] opacity-80">Suggested screening checks</span>
                     </div>
                     <div className="overflow-hidden rounded-xl border border-surface-line bg-white text-xs">
                       {[
-                        { field: 'invoiceDate', raw: '03/04/2026', norm: '→ 2026-04-03', page: 'p.1' },
-                        { field: 'totalAmount', raw: '$4,500.00', norm: '→ 4500', page: 'p.1' },
-                        { field: 'vendorGstin', raw: '27AAACR5055K1Z5', norm: '', page: 'p.1' },
+                        { check: 'Total experience is at least 5 years', detail: '2.5 + 2.5 + 1.5 = 6.5 yrs', ok: true },
+                        { check: 'Expected salary is within $165,000 budget', detail: '$158,000 <= $165,000', ok: true },
+                        { check: 'Work authorization status is stated', detail: 'Not found in the resume', ok: false },
                       ].map((row) => (
-                        <div key={row.field} className="flex items-center gap-2 border-b border-surface-line px-3.5 py-2 last:border-0">
-                          <span className="w-28 font-medium text-ink-strong">{row.field}</span>
-                          <span className="flex-1 text-ink">
-                            {row.raw}
-                            {row.norm ? <span className="ml-1.5 text-[11px] text-brand">{row.norm}</span> : null}
+                        <div key={row.check} className="flex items-center gap-2 border-b border-surface-line px-3.5 py-2 last:border-0">
+                          <span className="flex-1 font-medium text-ink-strong">{row.check}</span>
+                          <span className="hidden font-mono text-[10px] text-ink-faint sm:inline">{row.detail}</span>
+                          <span className={`text-[11px] font-medium ${row.ok ? 'text-notion-green-fg' : 'text-[#89632a]'}`}>
+                            {row.ok ? '✓ Passed' : '! Review'}
                           </span>
-                          <span className="text-[10px] text-ink-faint">{row.page}</span>
-                          <span className="text-[11px] font-medium text-notion-green-fg">✓ Valid</span>
                         </div>
                       ))}
                     </div>
                   </div>
-                ) : current.id === 'agents' ? (
+                ) : current.id === 'review' ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between rounded-xl border border-surface-line bg-white px-3.5 py-2.5 text-xs">
-                      <span className="font-semibold text-ink-strong">Full Document Audit</span>
-                      <span className="rounded-full bg-notion-yellow-bg px-2 py-0.5 text-[10px] font-medium text-[#89632a]">waiting_approval</span>
+                      <span className="font-semibold text-ink-strong">Needs your approval</span>
+                      <span className="rounded-full bg-notion-yellow-bg px-2 py-0.5 text-[10px] font-medium text-[#89632a]">1 value under 85%</span>
                     </div>
-                    <div className="space-y-1.5 rounded-xl border border-surface-line bg-white p-3.5">
-                      {[
-                        { label: 'Document understanding', state: 'done' },
-                        { label: 'Classify · Extract · Anomaly (parallel)', state: 'done' },
-                        { label: 'Completeness & consistency', state: 'done' },
-                        { label: 'Human approval', state: 'waiting' },
-                        { label: 'Compile audit findings', state: 'next' },
-                      ].map((row) => (
-                        <div key={row.label} className="flex items-center gap-2.5 text-[11px]">
-                          <span
-                            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                              row.state === 'done'
-                                ? 'bg-notion-green-fg text-white'
-                                : row.state === 'waiting'
-                                  ? 'animate-pulse bg-notion-yellow-fg text-white'
-                                  : 'bg-surface-line text-ink-faint'
-                            }`}
-                          >
-                            {row.state === 'done' ? '✓' : ''}
-                          </span>
-                          <span className={row.state === 'next' ? 'text-ink-faint' : 'text-ink'}>{row.label}</span>
-                          {row.state === 'waiting' && (
-                            <span className="ml-auto rounded-md bg-notion-green-fg px-2 py-0.5 text-[10px] font-medium text-white">Approve</span>
-                          )}
+                    <div className="rounded-xl border border-surface-line bg-white p-3.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-ink-strong">noticePeriod</span>
+                        <span className="font-mono text-[11px] text-ink">30 days (flexible)</span>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 rounded-full bg-surface-sidebar">
+                          <div className="h-1.5 w-[76%] rounded-full bg-notion-yellow-fg" />
                         </div>
-                      ))}
+                        <span className="font-mono text-[10px] text-ink-faint">76%</span>
+                      </div>
+                      <div className="mt-3 flex gap-1.5">
+                        <span className="rounded-md bg-notion-green-fg px-2 py-0.5 text-[10px] font-medium text-white">Approve</span>
+                        <span className="rounded-md border border-surface-line px-2 py-0.5 text-[10px] font-medium text-ink-muted">Edit</span>
+                        <span className="rounded-md border border-surface-line px-2 py-0.5 text-[10px] font-medium text-ink-muted">Reject</span>
+                      </div>
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     <div className="rounded-xl border border-surface-line bg-white p-3.5">
-                      <p className="text-[11px] font-medium text-ink-faint">Question</p>
-                      <p className="mt-0.5 text-xs font-semibold text-ink-strong">What are the payment terms and due date?</p>
+                      <p className="text-[11px] font-medium text-ink-faint">Prompt</p>
+                      <p className="mt-0.5 text-xs font-semibold text-ink-strong">Candidate name, total years of experience, expected salary and notice period</p>
                     </div>
-                    <div className="rounded-xl border border-brand/30 bg-white p-3.5">
-                      <p className="text-xs leading-5 text-ink">
-                        Payment is due within <span className="font-semibold text-ink-strong">30 days (May 3, 2026)</span> via wire transfer to Acme Corp.
-                      </p>
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        <span className="rounded bg-notion-blue-bg px-2 py-0.5 font-mono text-[10px] text-notion-blue-fg">ev_14 · p.1</span>
-                        <span className="rounded bg-notion-blue-bg px-2 py-0.5 font-mono text-[10px] text-notion-blue-fg">ev_19 · p.2</span>
-                      </div>
+                    <div className="overflow-hidden rounded-xl border border-brand/30 bg-white text-xs">
+                      {[
+                        { field: 'candidateName', value: 'Priya Sharma', confidence: '99%', ev: 'ev_01 · p.1' },
+                        { field: 'totalExperienceYears', value: '6.5', confidence: '97%', ev: 'ev_08 · p.1' },
+                        { field: 'expectedSalaryUsd', value: '158000', confidence: '96%', ev: 'ev_05 · p.1' },
+                      ].map((row) => (
+                        <div key={row.field} className="flex items-center gap-2 border-b border-surface-line px-3.5 py-2 last:border-0">
+                          <span className="w-36 font-medium text-ink-strong">{row.field}</span>
+                          <span className="flex-1 text-ink">{row.value}</span>
+                          <span className="rounded bg-notion-blue-bg px-2 py-0.5 font-mono text-[10px] text-notion-blue-fg">{row.ev}</span>
+                          <span className="w-9 text-right text-[11px] font-medium text-notion-green-fg">{row.confidence}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -286,13 +279,18 @@ export function WorkspacePreview() {
 
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a
-            href="/workspace"
+            href="/demo"
             className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#2383e2] to-[#6a5bd6] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-110"
           >
-            Open Workspace
+            Try live demo
             <ArrowRightIcon className="h-4 w-4" />
           </a>
-          <span className="text-xs text-ink-faint">Try it live with your own PDFs, DOCX files, or scans</span>
+          <a
+            href="/workspace"
+            className="inline-flex items-center rounded-lg border border-surface-line bg-white px-5 py-2.5 text-sm font-medium text-ink transition hover:bg-surface-sidebar"
+          >
+            Open Workspace
+          </a>
         </div>
       </div>
     </section>

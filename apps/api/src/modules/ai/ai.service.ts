@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { AiEngine, AiEngineError, MockAiProvider, OpenAiAgentsProvider, PROMPT_REGISTRY } from 'ai-engine';
+import {
+  AiEngine,
+  AiEngineError,
+  MockAiProvider,
+  OpenAiAgentsProvider,
+  PROMPT_REGISTRY,
+  type AiAuditResult,
+  type DocumentSuggestionsResult,
+  type PromptFieldsResult,
+} from 'ai-engine';
 import type {
+  AiExecutionMetadata,
   AiExecutionRecord,
   AiOperation,
   AiResult,
@@ -125,35 +135,62 @@ export class AiService {
     return record.result;
   }
 
-  private async runAndRecord<T>(
+  /** Custom fields by prompt: interpret the prompt, then answer from the raw extracted JSON. */
+  promptFields(doc: NormalizedDocument, prompt: string): Promise<PromptFieldsResult> {
+    return this.track('field_interpret', [doc.id], () => this.engine.extractPromptFields(doc, prompt), (r) => r.executions);
+  }
+
+  /** AI audit: plan a checklist from the instructions, then evaluate it against the raw extracted JSON. */
+  aiAudit(doc: NormalizedDocument, instructions: string): Promise<AiAuditResult> {
+    return this.track('audit_plan', [doc.id], () => this.engine.runAudit(doc, instructions), (r) => r.executions);
+  }
+
+  /** Document-aware placeholders and suggestions for the Custom fields and AI audit tabs. */
+  suggest(doc: NormalizedDocument): Promise<DocumentSuggestionsResult> {
+    return this.track('suggest', [doc.id], () => this.engine.suggestForDocument(doc), (r) => [r.execution]);
+  }
+
+  private runAndRecord<T>(
     operation: AiOperation,
     documentIds: string[],
     fn: () => Promise<AiResult<T>>,
   ): Promise<AiResult<T>> {
+    return this.track(operation, documentIds, fn, (result) => [result.execution]);
+  }
+
+  /** Records every model call made by `fn`; on failure records one failed execution for `operation`. */
+  private async track<R>(
+    operation: AiOperation,
+    documentIds: string[],
+    fn: () => Promise<R>,
+    executionsOf: (result: R) => AiExecutionMetadata[],
+  ): Promise<R> {
     const startedAt = Date.now();
     try {
       const result = await fn();
-      await this.executions.create({
-        id: result.execution.executionId,
-        documentIds,
-        operation,
-        provider: result.execution.provider,
-        model: result.execution.model,
-        promptName: result.execution.promptName,
-        promptVersion: result.execution.promptVersion,
-        status: 'succeeded',
-        durationMs: result.execution.durationMs,
-        attempts: result.execution.attempts,
-        usage: result.execution.usage,
-        createdAt: result.execution.createdAt,
-      });
-      logger.info('ai_execution_succeeded', {
-        executionId: result.execution.executionId,
-        operation,
-        provider: result.execution.provider,
-        model: result.execution.model,
-        durationMs: result.execution.durationMs,
-      });
+      for (const execution of executionsOf(result)) {
+        await this.executions.create({
+          id: execution.executionId,
+          documentIds,
+          operation: execution.operation,
+          provider: execution.provider,
+          model: execution.model,
+          promptName: execution.promptName,
+          promptVersion: execution.promptVersion,
+          status: 'succeeded',
+          durationMs: execution.durationMs,
+          attempts: execution.attempts,
+          usage: execution.usage,
+          createdAt: execution.createdAt,
+        });
+        logger.info('ai_execution_succeeded', {
+          executionId: execution.executionId,
+          operation: execution.operation,
+          provider: execution.provider,
+          model: execution.model,
+          durationMs: execution.durationMs,
+        });
+      }
       return result;
     } catch (error) {
       const code = error instanceof AiEngineError ? error.code : 'AI_EXECUTION_FAILED';

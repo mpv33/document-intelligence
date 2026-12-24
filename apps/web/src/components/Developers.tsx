@@ -26,7 +26,7 @@ const PILLARS: Array<{ title: string; body: string; icon: ReactNode; tone: strin
   },
   {
     title: 'MCP server',
-    body: '13 tools so AI assistants can upload, ask, audit, and run agents.',
+    body: '7 tools so AI assistants can upload, read, extract fields, and run audits.',
     icon: <ScanIcon className="h-4 w-4" />,
     tone: 'bg-notion-purple-fg',
   },
@@ -49,11 +49,11 @@ const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactN
         {'\n'}
         <K>curl</K> -H <S>"Authorization: Bearer $DI_API_KEY"</S> \{'\n'}
         {'  '}-F <S>"file=@invoice.pdf"</S> {DOCS_API}/documents{'\n\n'}
-        <C># Start an agent workflow</C>
+        <C># Extract custom fields</C>
         {'\n'}
-        <K>curl</K> -X POST {DOCS_API}/agents/runs \{'\n'}
+        <K>curl</K> -X POST {DOCS_API}/documents/doc_3f1c/fields \{'\n'}
         {'  '}-H <S>"Authorization: Bearer $DI_API_KEY"</S> \{'\n'}
-        {'  '}-d <S>'{'{'}"documentId":"doc_3f1c","workflowId":"full-document-audit"{'}'}'</S>
+        {'  '}-d <S>'{'{'}"prompt":"vendor, total amount and due date"{'}'}'</S>
       </>
     ),
   },
@@ -67,9 +67,9 @@ const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactN
         <K>const</K> di = <K>new</K> DocumentIntelligenceClient({'{'} baseUrl, apiKey {'}'});{'\n\n'}
         <K>const</K> doc = <K>await</K> di.documents.upload(file, <S>'invoice.pdf'</S>);{'\n'}
         <K>await</K> di.documents.waitForDocument(doc.id);{'\n\n'}
-        <K>const</K> run = <K>await</K> di.agents.start({'{'}{'\n'}
-        {'  '}documentId: doc.id,{'\n'}
-        {'  '}workflowId: <S>'full-document-audit'</S>,{'\n'}
+        <K>const</K> fields = <K>await</K> di.documents.fields(doc.id, <S>'vendor, total amount and due date'</S>);{'\n'}
+        <K>const</K> audit = <K>await</K> di.audits.run(doc.id, {'{'}{'\n'}
+        {'  '}instructions: <S>'Line items add up to the total'</S>,{'\n'}
         {'}'});
       </>
     ),
@@ -97,7 +97,7 @@ const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactN
     code: (
       <>
         <K>import</K> {'{ verifyWebhookSignature }'} <K>from</K> <S>'document-intelligence-sdk'</S>;{'\n\n'}
-        <C>{'// DI-Event: document.processed | audit.completed | agent.run.*'}</C>
+        <C>{'// DI-Event: document.processed | document.failed | audit.completed'}</C>
         {'\n'}
         <K>const</K> result = verifyWebhookSignature({'\n'}
         {'  '}webhookSecret,{'\n'}

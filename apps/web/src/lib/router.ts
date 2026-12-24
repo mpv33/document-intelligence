@@ -54,31 +54,39 @@ export function useLinkInterception() {
   }, []);
 }
 
-export type WorkspaceTab = 'overview' | 'extracted' | 'ai' | 'audit' | 'agents' | 'jobs' | 'json';
+export type WorkspaceTab = 'overview' | 'extracted' | 'fields' | 'audit' | 'jobs' | 'json';
 
-export const WORKSPACE_TABS: readonly WorkspaceTab[] = ['overview', 'extracted', 'audit', 'agents', 'ai', 'jobs', 'json'];
+export const WORKSPACE_TABS: readonly WorkspaceTab[] = ['overview', 'extracted', 'fields', 'audit', 'jobs', 'json'];
 
-const LEGACY_EXTRACTED_TABS = new Set(['pages', 'text', 'tables', 'evidence']);
+const LEGACY_TABS: Record<string, WorkspaceTab> = {
+  pages: 'extracted',
+  text: 'extracted',
+  tables: 'extracted',
+  evidence: 'extracted',
+  ai: 'fields',
+  agents: 'audit',
+};
 
 export interface WorkspaceRoute {
   documentId?: string;
   tab: WorkspaceTab;
+  isDemo?: boolean;
 }
 
-/** `/workspace`, `/workspace/:documentId`, `/workspace/:documentId/:tab`. Returns null for other paths. */
+/** `/workspace` or `/demo` (with optional `/:documentId` and `/:tab`). Returns null for other paths. */
 export function parseWorkspaceRoute(path: string): WorkspaceRoute | null {
   const parts = path.split('/').filter(Boolean);
-  if (parts[0] !== 'workspace') return null;
+  if (parts[0] !== 'workspace' && parts[0] !== 'demo') return null;
+  const isDemo = parts[0] === 'demo';
   const documentId = parts[1] ? decodeURIComponent(parts[1]) : undefined;
   const rawTab = parts[2];
-  const tab = rawTab && LEGACY_EXTRACTED_TABS.has(rawTab)
-    ? 'extracted'
-    : (WORKSPACE_TABS.find((t) => t === rawTab) ?? 'overview');
-  return { documentId, tab };
+  const tab = (rawTab && LEGACY_TABS[rawTab]) || (WORKSPACE_TABS.find((t) => t === rawTab) ?? 'overview');
+  return { documentId, tab, isDemo };
 }
 
 export function workspacePath(documentId?: string, tab: WorkspaceTab = 'overview'): string {
-  if (!documentId) return '/workspace';
-  const base = `/workspace/${encodeURIComponent(documentId)}`;
+  const prefix = typeof window !== 'undefined' && (window.location.pathname === '/demo' || window.location.pathname.startsWith('/demo/')) ? '/demo' : '/workspace';
+  if (!documentId) return prefix;
+  const base = `${prefix}/${encodeURIComponent(documentId)}`;
   return tab === 'overview' ? base : `${base}/${tab}`;
 }

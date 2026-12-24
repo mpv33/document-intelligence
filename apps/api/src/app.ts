@@ -10,6 +10,8 @@ import { createAuthRouter } from './modules/accounts/auth.routes';
 import { createAdminRouter } from './modules/admin/admin.routes';
 import { createAgentsRouter } from './modules/agents/agent.routes';
 import type { AgentService } from './modules/agents/agent.service';
+import { createAiAuditRouter } from './modules/ai-audits/ai-audit.routes';
+import type { AiAuditService } from './modules/ai-audits/ai-audit.service';
 import { createAiRouter } from './modules/ai/ai.routes';
 import type { AiService } from './modules/ai/ai.service';
 import { createAuditRouter } from './modules/audit/audit.routes';
@@ -17,9 +19,13 @@ import type { AuditService } from './modules/audit/audit.service';
 import type { ApiKeyService } from './modules/developer/api-key.service';
 import { createDeveloperRouter } from './modules/developer/developer.routes';
 import { createDocumentsRouter } from './modules/documents/documents.routes';
+import { createFieldsRouter } from './modules/fields/fields.routes';
+import type { FieldsService } from './modules/fields/fields.service';
 import type { DocumentsService } from './modules/documents/documents.service';
 import { createJobsRouter } from './modules/jobs/jobs.routes';
 import { createMcpHandler } from './modules/mcp/mcp.routes';
+import { createSavedPromptsRouter } from './modules/saved-prompts/saved-prompt.routes';
+import type { SavedPromptRepository } from './modules/saved-prompts/saved-prompt.repository';
 import { createWebhooksRouter } from './modules/webhooks/webhook.routes';
 import type { WebhookService } from './modules/webhooks/webhook.service';
 import { openApiSpec, swaggerUiHtml } from './openapi';
@@ -36,12 +42,20 @@ export interface PlatformServices {
   adminToken: string;
 }
 
+/** Custom fields by prompt, AI audits and saved prompts (BRD v4 sections 3.3-3.5). */
+export interface IntelligenceServices {
+  fields: FieldsService;
+  aiAudits: AiAuditService;
+  savedPrompts: SavedPromptRepository;
+}
+
 export function createApp(
   documents: DocumentsService,
   ai?: AiService,
   audit?: AuditService,
   agents?: AgentService,
   platform?: PlatformServices,
+  intelligence?: IntelligenceServices,
 ): Express {
   const app = express();
 
@@ -96,6 +110,11 @@ export function createApp(
     app.use(API_PREFIX, createDeveloperRouter(platform.keys));
     app.use(API_PREFIX, createWebhooksRouter(platform.webhooks));
     app.all(`${API_PREFIX}/mcp`, createMcpHandler(API_PREFIX));
+  }
+  if (intelligence) {
+    app.use(API_PREFIX, createFieldsRouter(intelligence.fields));
+    app.use(API_PREFIX, createAiAuditRouter(intelligence.aiAudits));
+    app.use(API_PREFIX, createSavedPromptsRouter(intelligence.savedPrompts));
   }
   app.use(`${API_PREFIX}/documents`, createDocumentsRouter(documents));
   app.use(`${API_PREFIX}/jobs`, createJobsRouter(documents));

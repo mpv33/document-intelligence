@@ -6,61 +6,25 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
 
 ---
 
-## Features (Milestone 1 — Document Core)
+## Current Flow & Core Capabilities
 
-- **Multi-format ingestion:** PDF, DOCX, PNG, JPEG, WebP, TIFF, and GIF with magic-byte detection and size validation.
-- **Text, layout & tables:** Extracts embedded text, metadata, headings/lists/paragraphs, and structured tables.
-- **Automatic OCR:** Detects scanned or image-based pages and runs Tesseract.js OCR automatically.
-- **Evidence tracking:** Every block, table, and page links back to source-location evidence (`ev_<uuid>`).
-- **Original storage & integrity:** Stores original uploads in MongoDB GridFS, serves them inline in the browser, deduplicates by SHA-256, and verifies file integrity on demand.
-- **Interactive workspace:** Upload documents, inspect pages/text/tables/evidence/JSON, open originals, and verify checksums.
+```text
+Upload (PDF, DOCX, image)
+  → 8-stage async extraction pipeline (MongoDB job queue + GridFS)
+  → 1. Raw JSON        GET  /api/v1/documents/:id/result
+  → 2. Suggestions     GET  /api/v1/documents/:id/suggestions
+  → 3. Custom fields   POST /api/v1/documents/:id/fields  → < 85% confidence flagged for human approval
+  → 4. AI audit        POST /api/v1/documents/:id/audits  → deterministic code math/dates + finding review
+  → 5. Integrate       TypeScript SDK, signed webhooks, and 7-tool MCP server (/api/v1/mcp or stdio)
+```
 
-## Features (Milestone 2 — Document Intelligence API)
-
-- **Background processing:** every upload becomes a tracked job, with retries and exponential backoff.
-- **Reliable failures:** infrastructure errors retry automatically; missing files fail at once; failed jobs can be retried by hand.
-- **Reprocess on demand:** re-run any document without re-uploading.
-- **Validated API:** Zod validation with clear `VALIDATION_ERROR` details, pagination, and filters.
-- **Documented API:** modular OpenAPI 3.0 spec at `/api/v1/openapi.json` and Swagger UI at [`/api/v1/docs`](https://document-intelligence-m.vercel.app/api/v1/docs), grouped into System, Documents, Jobs, and Generative AI tags with a step-by-step workflow overview.
-
----
-
-## Features (Milestone 3 — Generative AI Engine)
-
-- **Grounded AI operations:** classify, extract fields from your own schema, summarize, ask questions, compare 2–5 documents, and analyze, all on the normalized document.
-- **Evidence-linked answers:** every statement cites `ev_…` records. Invented IDs are dropped, and each statement is labeled as stated in the document or inferred.
-- **Swappable providers:** OpenAI Agents SDK behind a provider adapter, with a deterministic mock that runs without an API key.
-- **Audit trail:** every run is logged with model, prompt version, tokens, and attempts.
-
----
-
-## Features (Milestone 4 — Configurable Audit Engine)
-
-- **Audits without code:** define fields to extract and rules to run as JSON, or start from built-in templates (document quality, invoice, contract).
-- **Deterministic rules:** required fields, completeness, cross-field comparisons, numeric and date ranges, and text patterns, with conditions and thresholds. Same input gives the same result.
-- **AI-assisted checks:** `ai_anomaly` rules ask the model to flag anomalies. AI findings are labeled `ai`, while rule findings are labeled `rule`.
-- **Evidence-linked findings:** every finding has a severity, an explanation, evidence IDs, and a review status. Outcomes are `passed`, `passed_with_findings`, `incomplete`, or `failed`.
-- **Human review and history:** confirm, dismiss, or resolve findings with a note. Configs are versioned, rule versions track changes, and every run keeps the exact config it used.
-
----
-
-## Features (Milestone 5 — Agentic AI Engine)
-
-- **Multi-step agent workflows:** orchestrate 7 specialist agent roles across sequential, parallel, conditional, and human-approval checkpoint steps (`packages/agent-engine`).
-- **Controlled tool registry:** every tool call (`get_document`, `classify_document`, `extract_fields`, `analyze_document`, `run_audit`) is traced with inputs, outputs, latency, and status.
-- **Human-in-the-loop checkpoints:** workflows pause at `waiting_approval` until a reviewer approves or rejects with a note, then resume or terminate cleanly.
-- **Retries and cancellation:** per-step retry budgets and run cancellation, exposed in the workspace **Agents** tab and under `/api/v1/agents/*`.
-
----
-
-## Features (Milestone 6 — Developer Platform)
-
-- **Self-service accounts & organizations:** sign up with email/password (httpOnly JWT session cookie), get a private organization workspace, invite teammates (`org_admin` or `developer`), and isolate documents, API keys, and webhooks per org.
-- **Scoped API keys & rate limiting:** `dik_live_…` keys stored as SHA-256 hashes with `read`, `write`, and `admin` scopes, rotation, revocation, per-key daily usage metering, and fixed-window rate limiting (`429` + `Retry-After`).
-- **Signed webhooks:** register endpoints for platform events (`document.processed`, `document.failed`, `audit.completed`, `agent.run.*`, `webhook.test`) with `DI-Signature` HMAC-SHA256 verification, replay-window protection, exponential-backoff retries, SSRF URL policy, and delivery logs.
-- **TypeScript SDK (`packages/sdk`):** typed client covering documents, jobs, AI, audit, agents, webhooks, and developer keys, with `waitForDocument` polling, GET retries, and `verifyWebhookSignature`.
-- **MCP:** Hosted endpoint at `/api/v1/mcp` (Streamable HTTP, API key in `Authorization: Bearer`; read-only keys only get read tools). Also available locally over stdio from `apps/mcp-server`. Both expose 13 tools to AI assistants.
-- **Developer console (`/developer`):** manage API keys (one-time plaintext reveal), webhooks (one-time secret reveal, test delivery, delivery log), team members, 30-day usage, and (with `PLATFORM_SUPER_ADMIN_KEY`) platform-wide admin overview.
+- **Document extraction & integrity:** Multi-format ingestion (PDF, DOCX, PNG, JPEG, WebP, TIFF, GIF) with magic-byte detection, automatic Tesseract.js OCR for scanned pages, layout/table extraction, page-level evidence references (`ev_…`), MongoDB GridFS storage, SHA-256 deduplication, and on-demand verification (`GET /documents/:id/verify`).
+- **Raw extraction JSON:** `GET /api/v1/documents/:id/result` returns the full `NormalizedDocument` (pages, blocks, tables, evidence, timings) with no LLM involved.
+- **Custom fields by prompt + human approval gate:** `POST /api/v1/documents/:id/fields` accepts a plain-language `prompt`. The LLM interprets typed fields and answers strictly from the extracted JSON with `evidenceIds` and a `confidence` score (`null` + reason when missing). Values below `0.85`, unscored, or `null` are flagged for human review (`PATCH /documents/:id/fields/:runId/values/:fieldName` with `approved`, `edited`, or `rejected`).
+- **AI suggestions & saved prompts:** `GET /api/v1/documents/:id/suggestions` detects the document type and suggests tailored field and audit prompts. Reusable prompts are stored via `/api/v1/saved-prompts`.
+- **AI-powered audit:** `POST /api/v1/documents/:id/audits` accepts plain-language `instructions` or a starter `templateId`. The LLM builds a checklist, while numeric totals and date comparisons are computed deterministically by code. Reviewers accept or dismiss findings via `PATCH /audits/:runId/findings/:findingId`, recalculating the overall outcome (`passed`, `needs_review`, `failed`).
+- **Multi-tenant security & developer platform:** Email/password auth with `HttpOnly` `SameSite=Strict` session cookies, organization isolation across documents/runs/keys, scoped API keys (`dik_live_…` with `read`/`write`/`admin` scopes and rate limiting), HMAC-SHA256 signed webhooks, TypeScript SDK (`packages/sdk`), and a 7-tool MCP server (`upload_document`, `list_documents`, `get_document`, `get_document_result`, `extract_fields`, `run_audit`, `get_audit`).
+- **Web routes:** `/` (landing), `/demo` (no-login interactive workspace on a sample HR resume PDF), `/workspace` (org workspace), `/developers` (API/SDK/MCP overview & industry use cases), `/developer` (Developer Console), `/docs` (developer docs), and `/api/v1/docs` (Swagger UI).
 
 ---
 
@@ -92,8 +56,7 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
 ├── tests/                        # Unit, engine, API, SDK, and MCP tests (Vitest)
 └── docs/
     ├── guide/                    # Modular technical guide (start at guide/README.md)
-    ├── decisions.md              # Architecture decision records (ADRs)
-    └── brd.md                    # Business requirements
+    └── decisions.md              # Architecture decision records (ADRs)
 ```
 
 ---
@@ -120,7 +83,7 @@ Turn PDFs, DOCX files, and images into structured, evidence-backed JSON.
    npm run dev
    ```
 
-- **Web:** `http://localhost:5173` (Workspace at `/workspace`, Developer console at `/developer`)
+- **Web:** `http://localhost:5173` (Interactive demo at `/demo`, Workspace at `/workspace`, Developers at `/developers`, Console at `/developer`)
 - **API health:** `http://localhost:3001/api/v1/health`
 - **Swagger UI:** `http://localhost:3001/api/v1/docs`
 
@@ -150,7 +113,8 @@ Base path: `/api/v1`. Interactive docs: [`/api/v1/docs`](https://document-intell
 1. **Upload:** `POST /documents` with a `file` field (≤ 5 MB). The API stores the original and queues a job.
 2. **Track:** poll `GET /jobs?documentId={id}` or `GET /documents/{id}` until `status` is `completed`, `partial`, or `failed`. Retry failed jobs with `POST /jobs/{id}/retry`.
 3. **Read:** `GET /documents/{id}/result` returns the `NormalizedDocument` (pages, tables, `ev_…` evidence IDs). Use `/file` to preview or download the original and `/verify` to check its SHA-256.
-4. **Analyze (AI):** run `/ai/documents/{id}/{classify,extract,summarize,qa,analyze}` on a completed document, or `/ai/compare` for 2–5 documents.
+4. **Custom fields:** `POST /documents/{id}/fields` with a plain-language `prompt`. **AI audit:** `POST /documents/{id}/audits` with `instructions` or a `templateId`, then review findings with `PATCH /audits/{runId}/findings/{findingId}`.
+   Earlier endpoints remain available: `/ai/documents/{id}/{classify,extract,summarize,qa,analyze}`, `/ai/compare`, and rule-based audits below.
 5. **AI log:** `GET /ai/executions` lists every AI run with model, prompt version, latency, and tokens.
 6. **Configure an audit:** copy a template from `GET /audit/templates` into `POST /audit/configs`. Each `PUT /audit/configs/{id}` saves a new version.
 7. **Run the audit:** `POST /audit/runs` with `documentId` and `configId` returns findings, rule results, and an outcome.
@@ -158,16 +122,16 @@ Base path: `/api/v1`. Interactive docs: [`/api/v1/docs`](https://document-intell
 
 ```bash
 API=http://localhost:3001/api/v1
-KEY="X-API-Key: $DI_API_KEY"
-curl -H "$KEY" -F file=@invoice.pdf $API/documents             # 1. upload
+KEY="Authorization: Bearer $DI_API_KEY"
+curl -H "$KEY" -F file=@resume.pdf $API/documents              # 1. upload
 curl -H "$KEY" "$API/jobs?documentId=<id>"                     # 2. track
-curl -H "$KEY" $API/documents/<id>/result                      # 3. read
+curl -H "$KEY" $API/documents/<id>/result                      # 3. raw JSON
 curl -X POST -H "$KEY" -H "Content-Type: application/json" \
-     -d '{"question":"What is the total due?"}' \
-     $API/ai/documents/<id>/qa                                 # 4. ask AI
+     -d '{"prompt":"candidate name, years of experience, expected salary, notice period"}' \
+     $API/documents/<id>/fields                                # 4. custom fields
 curl -X POST -H "$KEY" -H "Content-Type: application/json" \
-     -d '{"documentId":"<id>","configId":"<acfg_id>"}' \
-     $API/audit/runs                                           # 7. run an audit
+     -d '{"instructions":"Total experience is at least 5 years\nSalary is within $165,000 budget"}' \
+     $API/documents/<id>/audits                                # 5. AI audit
 ```
 
 ### Endpoints
@@ -188,6 +152,13 @@ curl -X POST -H "$KEY" -H "Content-Type: application/json" \
 | `GET` | `/documents/:id/verify` | Verify stored file SHA-256 against the processed checksum |
 | `POST` | `/documents/:id/reprocess` | Queue another processing job (`202`) |
 | `DELETE` | `/documents/:id` | Delete document record, result, stored original, and jobs |
+| `GET` | `/documents/:id/suggestions` | AI-detected document type plus field and audit prompt suggestions for this document |
+| `POST` / `GET` | `/documents/:id/fields` | Extract custom fields from a `prompt` (values carry `confidence`, `evidenceIds`, or a `reason`), or list runs |
+| `PATCH` | `/documents/:id/fields/:runId/values/:fieldName` | Human approval: `approved`, `edited` (with `editedValue`), or `rejected` |
+| `POST` / `GET` | `/documents/:id/audits` | Run an AI audit from `instructions` or a `templateId`, or list runs |
+| `GET` | `/audits/:runId` | One AI audit run with checks, findings, and outcome |
+| `PATCH` | `/audits/:runId/findings/:findingId` | Accept or dismiss an AI audit finding; the outcome is recalculated |
+| `GET` / `POST` / `DELETE` | `/saved-prompts` | Saved field and audit prompts |
 | `GET` | `/jobs` | List jobs (filter by `status`, `documentId`; paginated) |
 | `GET` | `/jobs/:id` | Get job status, attempts, and last error |
 | `POST` | `/jobs/:id/retry` | Retry a failed job (`202`) |
@@ -238,4 +209,3 @@ Both the web app and API deploy together via `vercel.json` and `api/index.ts`:
   - [API Reference](docs/guide/api-reference.md) — endpoints, validation, error codes
   - [Operations](docs/guide/operations.md) — commands, tests, configuration, deployment, limits
 - [Architecture Decisions](docs/decisions.md) — MongoDB Atlas, Express 5, npm workspaces, engine package, Vercel, config, job queue, AI engine, audit engine
-- [Business Requirements (BRD)](docs/brd.md) — platform roadmap and milestones

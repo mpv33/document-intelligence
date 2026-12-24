@@ -38,13 +38,6 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
 /** Every tool the MCP server can expose. Read-only mode filters out `write` tools. */
 export const TOOLS: ToolDefinition[] = [
   {
-    name: 'whoami',
-    description: 'Show which API key the server is using and its scopes.',
-    scope: 'read',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    run: (client) => client.developer.me(),
-  },
-  {
     name: 'list_documents',
     description: 'List uploaded documents, newest first, with their processing status.',
     scope: 'read',
@@ -96,125 +89,63 @@ export const TOOLS: ToolDefinition[] = [
     },
   },
   {
-    name: 'classify_document',
-    description: 'Classify a document (for example invoice, resume, contract). Every statement is grounded to evidence IDs.',
+    name: 'extract_fields',
+    description:
+      'Extract custom fields from a processed document using a plain-language prompt, e.g. "invoice number, vendor, total and due date". ' +
+      'Returns the fields the prompt was interpreted into and a value for each, answered only from the extracted document, with evidence IDs. Values not in the document are null with a reason.',
     scope: 'write',
     inputSchema: {
       type: 'object',
       properties: {
         documentId: str('Document ID'),
-        candidateLabels: { type: 'array', items: { type: 'string' }, description: 'Optional labels to choose from' },
+        prompt: str('What to extract, in plain language (max 2000 characters)'),
       },
-      required: ['documentId'],
+      required: ['documentId', 'prompt'],
       additionalProperties: false,
     },
-    run: (client, args) =>
-      client.ai.classify(requireString(args, 'documentId'), {
-        candidateLabels: Array.isArray(args.candidateLabels) ? (args.candidateLabels as string[]) : undefined,
-      }),
-  },
-  {
-    name: 'summarize_document',
-    description: 'Summarize a document, optionally focusing on a topic. Returns grounded statements with evidence IDs.',
-    scope: 'write',
-    inputSchema: {
-      type: 'object',
-      properties: { documentId: str('Document ID'), focus: optStr('Optional focus, e.g. "payment terms"') },
-      required: ['documentId'],
-      additionalProperties: false,
-    },
-    run: (client, args) => client.ai.summarize(requireString(args, 'documentId'), { focus: optionalString(args, 'focus') }),
-  },
-  {
-    name: 'ask_document',
-    description: 'Ask a question about one document. The answer cites evidence IDs from the document.',
-    scope: 'write',
-    inputSchema: {
-      type: 'object',
-      properties: { documentId: str('Document ID'), question: str('Question to answer from the document') },
-      required: ['documentId', 'question'],
-      additionalProperties: false,
-    },
-    run: (client, args) => client.ai.qa(requireString(args, 'documentId'), { question: requireString(args, 'question') }),
+    run: (client, args) => client.documents.fields(requireString(args, 'documentId'), requireString(args, 'prompt')),
   },
   {
     name: 'run_audit',
-    description: 'Run a saved audit config against a processed document. Returns the decision, rule results, and findings.',
+    description:
+      'Audit a processed document against plain-language instructions, e.g. "Total must equal subtotal plus tax. Due date must be after the invoice date." ' +
+      'Or pass templateId: invoice, contract or document-quality. Returns a checklist with passed/failed/not_applicable results, severities, explanations, evidence IDs and an overall outcome (passed, needs_review, failed). Arithmetic and date checks are computed by code.',
     scope: 'write',
     inputSchema: {
       type: 'object',
       properties: {
         documentId: str('Document ID'),
-        configId: str('Audit config ID, e.g. acfg_…'),
-        skipAi: { type: 'boolean', description: 'Skip AI-assisted rules (deterministic only)' },
+        instructions: optStr('Audit instructions in plain language (max 6000 characters)'),
+        templateId: { type: 'string', enum: ['invoice', 'contract', 'document-quality'], description: 'Starter instructions to use when instructions are not given' },
       },
-      required: ['documentId', 'configId'],
-      additionalProperties: false,
-    },
-    run: (client, args) =>
-      client.audit.run({
-        documentId: requireString(args, 'documentId'),
-        configId: requireString(args, 'configId'),
-        skipAi: typeof args.skipAi === 'boolean' ? args.skipAi : undefined,
-      }),
-  },
-  {
-    name: 'start_agent_workflow',
-    description: 'Start a built-in agent workflow (for example document review with a human approval checkpoint) on a document.',
-    scope: 'write',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        documentId: str('Document ID'),
-        workflowId: str('Workflow ID from list_agent_workflows'),
-        auditConfigId: optStr('Audit config for workflows that run audits'),
-      },
-      required: ['documentId', 'workflowId'],
-      additionalProperties: false,
-    },
-    run: (client, args) =>
-      client.agents.start({
-        documentId: requireString(args, 'documentId'),
-        workflowId: requireString(args, 'workflowId'),
-        auditConfigId: optionalString(args, 'auditConfigId'),
-      }),
-  },
-  {
-    name: 'list_agent_workflows',
-    description: 'List the built-in agent workflows and their steps.',
-    scope: 'read',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    run: (client) => client.agents.workflows(),
-  },
-  {
-    name: 'get_agent_run',
-    description: 'Get an agent run: status, step traces, tool calls, and any pending approval.',
-    scope: 'read',
-    inputSchema: { type: 'object', properties: { runId: str('Run ID, e.g. agrun_…') }, required: ['runId'], additionalProperties: false },
-    run: (client, args) => client.agents.get(requireString(args, 'runId')),
-  },
-  {
-    name: 'approve_agent_run',
-    description: 'Approve or reject an agent run that is waiting at a human checkpoint. Approval resumes the run.',
-    scope: 'write',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        runId: str('Run ID'),
-        approved: { type: 'boolean', description: 'true to approve, false to reject' },
-        reviewer: optStr('Reviewer name for the audit trail'),
-        note: optStr('Optional note'),
-      },
-      required: ['runId', 'approved'],
+      required: ['documentId'],
       additionalProperties: false,
     },
     run: (client, args) => {
-      if (typeof args.approved !== 'boolean') throw new Error('"approved" must be true or false.');
-      return client.agents.approve(requireString(args, 'runId'), {
-        approved: args.approved,
-        reviewer: optionalString(args, 'reviewer'),
-        note: optionalString(args, 'note'),
-      });
+      const instructions = optionalString(args, 'instructions');
+      const templateId = optionalString(args, 'templateId');
+      if (!instructions && !templateId) throw new Error('Provide "instructions" or "templateId".');
+      return client.audits.run(requireString(args, 'documentId'), { instructions, templateId });
+    },
+  },
+  {
+    name: 'get_audit',
+    description: 'Get an audit run by runId, or the most recent audit runs for a document by documentId, including findings and reviewer decisions.',
+    scope: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        runId: optStr('Audit run ID, e.g. aud_…'),
+        documentId: optStr('Document ID, to list its recent audit runs'),
+      },
+      additionalProperties: false,
+    },
+    run: (client, args) => {
+      const runId = optionalString(args, 'runId');
+      if (runId) return client.audits.get(runId);
+      const documentId = optionalString(args, 'documentId');
+      if (documentId) return client.audits.list(documentId, { limit: 5 });
+      throw new Error('Provide "runId" or "documentId".');
     },
   },
 ];

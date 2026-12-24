@@ -180,7 +180,7 @@ export const aiPaths = {
         {
           name: 'operation',
           in: 'query',
-          schema: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze'] },
+          schema: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze', 'field_interpret', 'field_answer', 'audit_plan', 'audit_evaluate'] },
         },
       ],
       responses: {

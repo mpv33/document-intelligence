@@ -28,6 +28,7 @@ const COLUMNS: Array<{ title: string; links: Array<{ label: string; href: string
         external: true,
       },
       { label: 'Website', href: 'https://www.interviewpro.info/', external: true },
+      { label: 'mateshwari33@gmail.com', href: 'mailto:mateshwari33@gmail.com' },
     ],
   },
 ];
@@ -50,7 +51,7 @@ export function Footer({ health }: { health: HealthState }) {
             <span className="text-[15px] font-semibold tracking-tight text-ink-strong">Document Intelligence</span>
           </a>
           <p className="mt-4 max-w-xs text-sm leading-6 text-ink-muted">
-            Extract, understand, audit, and automate any document with evidence-backed AI.
+            Raw JSON, custom fields, and AI audits for any document, with evidence for every value.
           </p>
         </div>
 

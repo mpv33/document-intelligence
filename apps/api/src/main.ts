@@ -8,7 +8,14 @@ async function bootstrap() {
   const container = await createContainer();
   container.documents.startWorker();
 
-  const app = createApp(container.documents, container.ai, container.audit, container.agents, container.platform);
+  const app = createApp(
+    container.documents,
+    container.ai,
+    container.audit,
+    container.agents,
+    container.platform,
+    container.intelligence,
+  );
   const server = app.listen(apiConfig.port, () => {
     logger.info('api_started', {
       port: apiConfig.port,

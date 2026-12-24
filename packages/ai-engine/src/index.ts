@@ -4,3 +4,6 @@ export * from './providers/mock.provider';
 export * from './providers/openai-agents.provider';
 export * from './providers/types';
 export * from './schemas';
+export * from './raw-context';
+export * from './prompt-fields';
+export * from './ai-audit';

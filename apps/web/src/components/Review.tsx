@@ -1,14 +1,14 @@
 import { ArrowRightIcon } from './icons';
 import { GradientText, SectionHeading } from './Section';
 
-const AGENTS = ['Understanding', 'Classification', 'Extraction', 'Anomaly', 'Completeness', 'Consistency', 'Findings'];
+const FEATURES = ['Custom fields', 'AI audit', 'Confidence gate', 'Evidence links', 'Computed checks', 'Saved prompts', 'Review log'];
 
-const STEPS: Array<{ label: string; detail: string; status: 'done' | 'waiting' | 'next'; parallel?: boolean }> = [
-  { label: 'Document understanding', detail: 'get_document · 3 pages', status: 'done' },
-  { label: 'Classify · Extract · Anomaly', detail: '3 agents · 1.8 s', status: 'done', parallel: true },
-  { label: 'Completeness & consistency', detail: '2 findings · risk gate triggered', status: 'done' },
-  { label: 'Human approval', detail: 'Waiting for reviewer', status: 'waiting' },
-  { label: 'Compile audit findings', detail: 'Runs after approval', status: 'next' },
+const STEPS: Array<{ label: string; detail: string; status: 'done' | 'waiting' | 'next'; computed?: boolean }> = [
+  { label: 'Read the document', detail: '1 page · 1 table · 8 evidence refs', status: 'done' },
+  { label: 'Extract custom fields', detail: '5 fields · 1 under 85% confidence', status: 'done' },
+  { label: 'Run screening checks', detail: '2 passed · 1 needs review', status: 'done', computed: true },
+  { label: 'Human approval', detail: 'noticePeriod · 76% confidence', status: 'waiting' },
+  { label: 'Export approved JSON', detail: 'Runs after approval', status: 'next' },
 ];
 
 const STEP_TONE = {
@@ -18,27 +18,27 @@ const STEP_TONE = {
 } as const;
 
 const POINTS = [
-  { title: 'Workflow presets', body: 'Full document audit, quick triage, and human-reviewed extraction.' },
-  { title: 'Parallel and conditional steps', body: 'Agents fan out, retry on failure, and branch on risk.' },
-  { title: 'Human in the loop', body: 'Checkpoints pause the run until a reviewer approves or rejects it.' },
-  { title: 'Full traceability', body: 'Every tool call is logged with its input, output, and latency.' },
+  { title: 'Suggestions per document', body: 'Fields and checks tailored to resumes, invoices, contracts, and more.' },
+  { title: 'Math done by code', body: 'Totals, dates, and thresholds are calculated, not predicted.' },
+  { title: 'Human in the loop', body: 'Anything under 85% confidence waits until a reviewer approves, edits, or rejects it.' },
+  { title: 'Full traceability', body: 'Every value links to its page, and every decision is logged with who made it.' },
 ];
 
-export function Agents() {
+export function Review() {
   return (
-    <section id="agents" className="scroll-mt-16 bg-gradient-to-b from-white via-notion-purple-bg/40 to-white py-24">
+    <section id="review" className="scroll-mt-16 bg-gradient-to-b from-white via-notion-purple-bg/40 to-white py-24">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <div>
           <SectionHeading
             align="left"
-            eyebrow="Step 04 · Automate"
+            eyebrow="Step 04 · Review"
             tone="bg-notion-purple-bg text-notion-purple-fg"
             title={
               <>
-                Agents that run the <GradientText>whole review</GradientText>.
+                AI does the reading. <GradientText>You make the call</GradientText>.
               </>
             }
-            description="Specialist AI agents split the work, check each other, and stop for a person when the risk is high."
+            description="Custom fields and AI audits do the heavy lifting, then stop for a person whenever confidence is low."
           />
 
           <dl className="mt-8 grid gap-5 sm:grid-cols-2">
@@ -51,10 +51,10 @@ export function Agents() {
           </dl>
 
           <a
-            href="/workspace"
+            href="/demo"
             className="mt-8 inline-flex items-center gap-2 rounded-lg bg-ink-strong px-4 py-2 text-sm font-medium text-white transition hover:bg-ink"
           >
-            Run an agent workflow
+            Try it in the live demo
             <ArrowRightIcon className="h-4 w-4" />
           </a>
         </div>
@@ -63,11 +63,11 @@ export function Agents() {
           <div className="rounded-[22px] bg-white p-5 md:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-ink-strong">Full document audit</p>
-                <p className="font-mono text-[11px] text-ink-faint">agrun_7c2e · invoice-2026-04.pdf</p>
+                <p className="text-sm font-semibold text-ink-strong">Candidate screening</p>
+                <p className="font-mono text-[11px] text-ink-faint">priya-sharma-resume-2026.pdf</p>
               </div>
               <span className="rounded-full bg-notion-yellow-bg px-2.5 py-0.5 text-[11px] font-medium text-[#89632a]">
-                waiting_approval
+                needs_review
               </span>
             </div>
 
@@ -85,14 +85,15 @@ export function Agents() {
                   <div className="min-w-0 pt-0.5">
                     <p className={`text-[13px] font-medium ${step.status === 'next' ? 'text-ink-faint' : 'text-ink-strong'}`}>
                       {step.label}
-                      {step.parallel ? (
-                        <span className="ml-2 rounded bg-notion-blue-bg px-1.5 py-0.5 text-[10px] font-medium text-notion-blue-fg">parallel</span>
+                      {step.computed ? (
+                        <span className="ml-2 rounded bg-notion-blue-bg px-1.5 py-0.5 text-[10px] font-medium text-notion-blue-fg">computed</span>
                       ) : null}
                     </p>
                     <p className="truncate font-mono text-[11px] text-ink-faint">{step.detail}</p>
                     {step.status === 'waiting' ? (
                       <div className="mt-2 flex gap-2">
-                        <span className="rounded-md bg-notion-green-fg px-2.5 py-1 text-[11px] font-medium text-white">Approve &amp; resume</span>
+                        <span className="rounded-md bg-notion-green-fg px-2.5 py-1 text-[11px] font-medium text-white">Approve</span>
+                        <span className="rounded-md border border-surface-line px-2.5 py-1 text-[11px] font-medium text-ink-muted">Edit</span>
                         <span className="rounded-md border border-surface-line px-2.5 py-1 text-[11px] font-medium text-ink-muted">Reject</span>
                       </div>
                     ) : null}
@@ -102,11 +103,11 @@ export function Agents() {
             </ol>
 
             <div className="mt-5 border-t border-surface-line pt-4">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Specialist agents</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-faint">Built in</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {AGENTS.map((agent) => (
-                  <span key={agent} className="rounded-full bg-notion-purple-bg px-2.5 py-0.5 text-[11px] font-medium text-notion-purple-fg">
-                    {agent}
+                {FEATURES.map((feature) => (
+                  <span key={feature} className="rounded-full bg-notion-purple-bg px-2.5 py-0.5 text-[11px] font-medium text-notion-purple-fg">
+                    {feature}
                   </span>
                 ))}
               </div>

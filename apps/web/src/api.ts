@@ -1,4 +1,7 @@
 import type {
+  AiAuditFinding,
+  AiAuditRun,
+  AiAuditTemplate,
   AiResult,
   ApiSuccess,
   AuditConfig,
@@ -8,8 +11,10 @@ import type {
   AuditTemplate,
   DocumentRecord,
   ExtractionFieldSchema,
+  FieldRun,
   JobRecord,
   NormalizedDocument,
+  SavedPrompt,
 } from './types';
 
 /**
@@ -33,7 +38,10 @@ export function publicApiBase(): string {
   return API_BASE ? `${API_BASE}/api/v1` : `${window.location.origin}/api/v1`;
 }
 
+import { DEMO_PDF_URL, handleDemoFetch, isDemoRoute } from './lib/demoApi';
+
 function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  if (isDemoRoute()) return handleDemoFetch(input, init);
   return fetch(input, { ...init, credentials: 'include' });
 }
 
@@ -66,6 +74,7 @@ export interface IntegrityReport {
 
 /** Path to the real uploaded file. Pass download=true to force a download. */
 export function originalFileUrl(id: string, download = false): string {
+  if (isDemoRoute()) return DEMO_PDF_URL;
   return apiPath(`/documents/${id}/file${download ? '?download=1' : ''}`);
 }
 
@@ -110,6 +119,11 @@ export async function getDocument(id: string): Promise<DocumentRecord> {
 export async function getDocumentResult(id: string): Promise<NormalizedDocument> {
   const response = await apiFetch(apiPath(`/documents/${id}/result`));
   return parseResponse<NormalizedDocument>(response);
+}
+
+export async function getDocumentSuggestions(id: string): Promise<import('./types').DocumentSuggestions> {
+  const response = await apiFetch(apiPath(`/documents/${encodeURIComponent(id)}/suggestions`));
+  return parseResponse(response);
 }
 
 export async function deleteDocument(id: string): Promise<void> {
@@ -234,3 +248,58 @@ export function cancelAgentRun(runId: string): Promise<import('./types').AgentWo
   return postJson(`/agents/runs/${encodeURIComponent(runId)}/cancel`, {});
 }
 
+
+// Custom fields by prompt
+
+export function runFields(documentId: string, prompt: string): Promise<FieldRun> {
+  return postJson(`/documents/${documentId}/fields`, { prompt });
+}
+
+export async function listFieldRuns(documentId: string): Promise<FieldRun[]> {
+  return parseResponse<FieldRun[]>(await apiFetch(apiPath(`/documents/${documentId}/fields`)));
+}
+
+export function reviewFieldValue(
+  documentId: string,
+  runId: string,
+  fieldName: string,
+  review: { status: import('./types').FieldReviewStatus; editedValue?: import('./types').PromptFieldValue['value']; note?: string },
+): Promise<FieldRun> {
+  return sendJson('PATCH', `/documents/${documentId}/fields/${encodeURIComponent(runId)}/values/${encodeURIComponent(fieldName)}`, review);
+}
+
+// AI audit
+
+export async function listAiAuditTemplates(): Promise<AiAuditTemplate[]> {
+  return parseResponse<AiAuditTemplate[]>(await apiFetch(apiPath('/audit-templates')));
+}
+
+export function runAiAudit(documentId: string, input: { instructions?: string; templateId?: string }): Promise<AiAuditRun> {
+  return postJson(`/documents/${documentId}/audits`, input);
+}
+
+export async function listAiAudits(documentId: string): Promise<AiAuditRun[]> {
+  return parseResponse<AiAuditRun[]>(await apiFetch(apiPath(`/documents/${documentId}/audits`)));
+}
+
+export function reviewAiAuditFinding(
+  runId: string,
+  findingId: string,
+  decision: { status: NonNullable<AiAuditFinding['review']>['status']; note?: string },
+): Promise<AiAuditRun> {
+  return sendJson('PATCH', `/audits/${runId}/findings/${findingId}`, decision);
+}
+
+// Saved prompts
+
+export async function listSavedPrompts(kind: SavedPrompt['kind']): Promise<SavedPrompt[]> {
+  return parseResponse<SavedPrompt[]>(await apiFetch(apiPath(`/saved-prompts?kind=${kind}`)));
+}
+
+export function createSavedPrompt(input: { kind: SavedPrompt['kind']; name: string; text: string }): Promise<SavedPrompt> {
+  return postJson('/saved-prompts', input);
+}
+
+export async function deleteSavedPrompt(id: string): Promise<void> {
+  await parseResponse(await apiFetch(apiPath(`/saved-prompts/${id}`), { method: 'DELETE' }));
+}

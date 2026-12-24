@@ -8,7 +8,7 @@ export function CtaBand() {
         <div aria-hidden="true" className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-[#d9730d]/40 blur-3xl" />
         <h2 className="relative text-3xl font-bold tracking-tight md:text-5xl">Turn your next document into a decision.</h2>
         <p className="relative mx-auto mt-4 max-w-xl text-lg text-white/80">
-          Upload, extract, understand, audit, and automate. Use the workspace, or do every step with one API call.
+          Upload, extract, pull custom fields, and audit. Use the workspace, or do every step with one API call.
         </p>
         <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a

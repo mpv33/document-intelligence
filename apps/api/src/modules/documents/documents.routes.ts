@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { sha256 } from 'document-engine';
 import { apiConfig } from '../../config';
 import { HttpError, notFound } from '../../core/http-error';
+import { requestOrgId } from '../../core/tenancy';
 import { parseOrThrow } from '../../core/validation';
 import type { DocumentsService } from './documents.service';
 
@@ -40,7 +41,7 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
   /** Returns a plain array. Use `limit` / `offset` / `status`; the total is in `X-Total-Count`. */
   router.get('/', async (req, res) => {
     const query = parseOrThrow(listDocumentsQuery, req.query);
-    const orgId = req.principal?.kind === 'admin_token' ? undefined : req.principal?.orgId;
+    const orgId = requestOrgId(req);
     const { items, total } = await documents.list(query, orgId);
     res.setHeader('X-Total-Count', String(total));
     res.json({ success: true, data: items });
@@ -51,13 +52,13 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
       throw new HttpError(400, 'FILE_REQUIRED', 'A file field named "file" is required.');
     }
 
-    const orgId = req.principal?.kind === 'admin_token' ? undefined : req.principal?.orgId;
+    const orgId = requestOrgId(req);
     const record = await documents.ingest(req.file, orgId, req.principal?.userId);
     res.status(201).json({ success: true, data: record });
   });
 
   router.get('/:id', async (req, res) => {
-    const orgId = req.principal?.kind === 'admin_token' ? undefined : req.principal?.orgId;
+    const orgId = requestOrgId(req);
     const record = await documents.get(req.params.id, orgId);
     if (!record) {
       throw notFound();
@@ -66,7 +67,7 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
   });
 
   router.get('/:id/result', async (req, res) => {
-    const orgId = req.principal?.kind === 'admin_token' ? undefined : req.principal?.orgId;
+    const orgId = requestOrgId(req);
     const record = await documents.get(req.params.id, orgId);
     if (!record) {
       throw notFound();
@@ -81,13 +82,16 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
 
   /** Queues a new processing job for an existing document. */
   router.post('/:id/reprocess', async (req, res) => {
+    if (!(await documents.get(req.params.id, requestOrgId(req)))) {
+      throw notFound();
+    }
     const job = await documents.reprocess(req.params.id);
     res.status(202).json({ success: true, data: job });
   });
 
   /** Serves the real uploaded file. Use ?download=1 to force a download. */
   router.get('/:id/file', async (req, res) => {
-    const record = await documents.get(req.params.id);
+    const record = await documents.get(req.params.id, requestOrgId(req));
     if (!record) {
       throw notFound();
     }
@@ -112,7 +116,7 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
 
   /** Re-hashes the stored original and compares it with the checksum recorded at processing time. */
   router.get('/:id/verify', async (req, res) => {
-    const record = await documents.get(req.params.id);
+    const record = await documents.get(req.params.id, requestOrgId(req));
     if (!record) {
       throw notFound();
     }
@@ -141,6 +145,9 @@ export function createDocumentsRouter(documents: DocumentsService): Router {
   });
 
   router.delete('/:id', async (req, res) => {
+    if (!(await documents.get(req.params.id, requestOrgId(req)))) {
+      throw notFound();
+    }
     const deleted = await documents.delete(req.params.id);
     if (!deleted) {
       throw notFound();

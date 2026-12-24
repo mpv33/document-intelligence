@@ -34,16 +34,27 @@ export const authApi = {
   removeMember: (userId: string) => authFetch<{ removed: boolean }>('DELETE', `/orgs/current/members/${userId}`),
 };
 
+const AUTH_EVENT = 'di:auth-session';
+
+function broadcastSession(session: AuthSession | null) {
+  window.dispatchEvent(new CustomEvent<AuthSession | null>(AUTH_EVENT, { detail: session }));
+}
+
 export function useAuthSession() {
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [session, setLocalSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const setSession = useCallback((next: AuthSession | null) => {
+    setLocalSession(next);
+    broadcastSession(next);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
       const data = await authApi.me();
-      setSession(data.authenticated ? data.session : null);
+      setLocalSession(data.authenticated ? data.session : null);
     } catch {
-      setSession(null);
+      setLocalSession(null);
     } finally {
       setLoading(false);
     }
@@ -53,10 +64,19 @@ export function useAuthSession() {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      setLocalSession((e as CustomEvent<AuthSession | null>).detail);
+      setLoading(false);
+    };
+    window.addEventListener(AUTH_EVENT, onChange);
+    return () => window.removeEventListener(AUTH_EVENT, onChange);
+  }, []);
+
   const logout = useCallback(async () => {
     await authApi.logout().catch(() => undefined);
     setSession(null);
-  }, []);
+  }, [setSession]);
 
   return { session, setSession, loading, refresh, logout };
 }

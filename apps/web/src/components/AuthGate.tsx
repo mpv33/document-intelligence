@@ -14,9 +14,9 @@ export function AuthGate({
   subtitle: string;
   onAuthenticated: (session: AuthSession) => void;
 }) {
-  const inviteFromUrl =
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('invite') ?? '' : '';
-  const [mode, setMode] = useState<'login' | 'signup' | 'admin'>(inviteFromUrl ? 'signup' : 'login');
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const inviteFromUrl = params.get('invite') ?? '';
+  const [mode, setMode] = useState<'login' | 'signup' | 'admin'>(inviteFromUrl || params.has('signup') ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

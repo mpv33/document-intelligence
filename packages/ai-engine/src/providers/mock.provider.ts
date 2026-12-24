@@ -1,4 +1,5 @@
 import type { AiCompletionRequest, AiCompletionResponse, AiProvider } from './types';
+import { mockAnswer, mockAuditEvaluate, mockAuditPlan, mockInterpret, mockSuggest } from './mock-fields';
 
 function extractEvidenceIds(prompt: string): string[] {
   const matches = prompt.match(/ev_[a-zA-Z0-9-]+/g) ?? [];
@@ -38,7 +39,17 @@ export class MockAiProvider implements AiProvider {
 
     let payload: unknown;
 
-    if (operation === 'classify') {
+    if (operation === 'field_interpret') {
+      payload = mockInterpret(prompt);
+    } else if (operation === 'field_answer') {
+      payload = mockAnswer(prompt);
+    } else if (operation === 'audit_plan') {
+      payload = mockAuditPlan(prompt);
+    } else if (operation === 'audit_evaluate') {
+      payload = mockAuditEvaluate(prompt);
+    } else if (operation === 'suggest') {
+      payload = mockSuggest(prompt);
+    } else if (operation === 'classify') {
       const docMarker = 'DOCUMENT:\n';
       const docIdx = prompt.indexOf(docMarker);
       const lower = (docIdx >= 0 ? prompt.slice(docIdx + docMarker.length) : prompt).toLowerCase();

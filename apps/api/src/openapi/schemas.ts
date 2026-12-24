@@ -72,7 +72,7 @@ export const openApiSchemas = {
     type: 'object',
     properties: {
       executionId: { type: 'string' },
-      operation: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze'] },
+      operation: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze', 'field_interpret', 'field_answer', 'audit_plan', 'audit_evaluate'] },
       provider: { type: 'string' },
       model: { type: 'string' },
       promptName: { type: 'string' },
@@ -102,7 +102,7 @@ export const openApiSchemas = {
     properties: {
       id: { type: 'string' },
       documentIds: { type: 'array', items: { type: 'string' } },
-      operation: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze'] },
+      operation: { type: 'string', enum: ['classify', 'extract', 'summarize', 'qa', 'compare', 'analyze', 'field_interpret', 'field_answer', 'audit_plan', 'audit_evaluate'] },
       provider: { type: 'string' },
       model: { type: 'string' },
       promptName: { type: 'string' },

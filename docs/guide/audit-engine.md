@@ -11,7 +11,7 @@ Audits check a processed document against rules you configure as JSON. No code c
 | Engine | `packages/audit-engine/src/engine.ts` | `evaluateAudit()` runs every rule in config order and builds findings. It is a pure function with no I/O and no AI calls. |
 | Summary and review | `packages/audit-engine/src/summary.ts`, `review.ts` | Combines results into an outcome. Applies review decisions and recomputes the outcome. |
 | API | `apps/api/src/modules/audit/` | `AuditService` loads the config and document, calls AI through `AiService` (so every call is logged to `AiExecution`), runs the engine, and stores the run. |
-| UI | `apps/web/src/components/AuditPanel.tsx` | **Audit** tab: pick or create a config, run an audit, review findings, and browse history. |
+| UI | — | The workspace now uses the AI audit (`apps/web/src/components/AiAuditPanel.tsx`, BRD v4). This rule-based engine remains available through `/audit/*`, but it no longer has a workspace screen. |
 
 ## Run Flow
 
@@ -100,7 +100,7 @@ MongoDB collections: `AuditConfig` (latest version), `AuditConfigVersion` (one d
 
 ## Audit Schema (Web UI)
 
-The Audit tab edits a field-centric schema, as a form or as JSON, and compiles it into an engine config in `apps/web/src/components/AuditBuilder.tsx`:
+The former Audit tab (removed in BRD v4) edited a field-centric schema and compiled it into an engine config like this:
 
 ```json
 {

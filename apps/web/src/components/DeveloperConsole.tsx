@@ -34,7 +34,7 @@ import type {
 } from '../types';
 import { AuthGate } from './AuthGate';
 import { CodeBlock } from './CodeBlock';
-import { ApiStatus, Header } from './Header';
+import { ApiStatus, Header, SidebarUserProfile } from './Header';
 import { ArrowRightIcon, BracesIcon, LinkIcon, SearchIcon, SpinnerIcon } from './icons';
 
 const API_URL = `${API_BASE || window.location.origin}/api/v1`;
@@ -44,8 +44,8 @@ type Tab = 'overview' | 'keys' | 'webhooks' | 'usage' | 'team' | 'platform';
 const TABS: Tab[] = ['overview', 'keys', 'webhooks', 'usage', 'team', 'platform'];
 
 const SCOPES: Array<{ scope: ApiKeyScope; title: string; body: string }> = [
-  { scope: 'read', title: 'Read', body: 'List and fetch documents, results, audits, and agent runs.' },
-  { scope: 'write', title: 'Write', body: 'Upload files, run AI, audits, and agents, and approve runs.' },
+  { scope: 'read', title: 'Read', body: 'List and fetch documents, raw JSON results, field runs, and audits.' },
+  { scope: 'write', title: 'Write', body: 'Upload files, extract custom fields, run AI audits, and review findings.' },
   { scope: 'admin', title: 'Admin', body: 'Manage keys and usage. Includes read and write.' },
 ];
 
@@ -304,25 +304,7 @@ function Console({
         </div>
       </div>
 
-      <div className="border-t border-surface-line bg-white/70 p-3">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-ink-strong">
-              {isSuperAdmin ? 'Platform Super Admin' : session.org.name}
-            </p>
-            <p className="truncate text-[11px] text-ink-faint">
-              {isSuperAdmin ? 'All organizations' : `${session.user.name} · ${session.role === 'org_admin' ? 'Admin' : 'Member'}`}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="shrink-0 rounded-md border border-surface-line bg-white px-2.5 py-1 text-xs font-medium text-ink-muted transition hover:border-notion-red-fg/30 hover:bg-notion-red-bg hover:text-notion-red-fg"
-          >
-            Sign out
-          </button>
-        </div>
-      </div>
+      <SidebarUserProfile session={session} onSignOut={onSignOut} />
     </div>
   );
 
@@ -535,7 +517,7 @@ function OverviewView({ keys, usage, endpoints, loading, go }: ViewContext) {
   const steps = [
     { done: activeKeys.length > 0, title: 'Create an API key', body: 'Issue a scoped key for your service or assistant.', action: () => go('keys'), cta: 'Create key' },
     { done: requests > 0, title: 'Make your first request', body: 'Call GET /me with the key to confirm it works.', href: '/docs#quickstart', cta: 'See example' },
-    { done: endpoints.length > 0, title: 'Register a webhook', body: 'Get signed events when documents, audits, or agents finish.', action: () => go('webhooks'), cta: 'Add endpoint' },
+    { done: endpoints.length > 0, title: 'Register a webhook', body: 'Get a signed event when a document finishes processing.', action: () => go('webhooks'), cta: 'Add endpoint' },
     { done: false, optional: true, title: 'Connect an AI assistant', body: 'Add the MCP server to Cursor or Claude Desktop.', href: '/docs#mcp', cta: 'MCP guide' },
   ];
   const doneCount = steps.filter((s) => s.done).length;
@@ -1196,11 +1178,11 @@ function WebhookFlow() {
     {
       n: '1',
       title: 'Something happens here',
-      body: 'A document finishes, an audit completes, or an agent waits for approval.',
+      body: 'A document finishes processing, or processing fails.',
       tone: 'bg-notion-blue-fg',
       visual: (
         <div className="flex flex-wrap gap-1">
-          {['document.processed', 'audit.completed', 'agent.run.*'].map((e) => (
+          {['document.processed', 'document.failed'].map((e) => (
             <span key={e} className="rounded bg-notion-blue-bg px-1.5 py-0.5 font-mono text-[10px] text-notion-blue-fg">
               {e}
             </span>

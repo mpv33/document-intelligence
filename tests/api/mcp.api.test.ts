@@ -89,7 +89,15 @@ describe('Hosted MCP endpoint', () => {
     const client = await connect(readWriteKey);
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(['whoami', 'list_documents', 'upload_document', 'run_audit']));
+    expect(names.sort()).toEqual([
+      'extract_fields',
+      'get_audit',
+      'get_document',
+      'get_document_result',
+      'list_documents',
+      'run_audit',
+      'upload_document',
+    ]);
     await client.close();
   });
 
@@ -102,10 +110,11 @@ describe('Hosted MCP endpoint', () => {
     await client.close();
   });
 
-  it('runs read tools as the caller and reports the key identity', async () => {
+  it('runs read tools as the caller', async () => {
     const client = await connect(readWriteKey);
-    const me = await client.callTool({ name: 'whoami', arguments: {} });
-    expect(text(me)).toContain('"scopes"');
+    const missing = await client.callTool({ name: 'get_audit', arguments: { runId: 'aud_missing' } });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toContain('NOT_FOUND');
     const list = await client.callTool({ name: 'list_documents', arguments: { limit: 5 } });
     expect(list.isError).not.toBe(true);
     await client.close();

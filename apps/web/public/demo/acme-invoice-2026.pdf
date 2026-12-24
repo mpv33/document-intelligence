@@ -1,0 +1,50 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >> endobj
+4 0 obj << /Length 1369 >> stream
+BT
+/F1 11 Tf
+50 750 Td
+16 TL
+/F2 18 Tf (ACME LTD) Tj T*
+/F1 10 Tf (42 Market Street, San Francisco, CA 94105 | billing@acmeltd.example) Tj T*
+() Tj T*
+/F2 14 Tf (INVOICE) Tj T*
+/F1 10.5 Tf (Invoice Number: INV-2026-0412) Tj T*
+(Invoice Date:   2026-12-16) Tj T*
+(Due Date:       2027-01-15) Tj T*
+(Payment Terms:  Net 30) Tj T*
+(Bill To:        Northwind Operations Inc.) Tj T*
+() Tj T*
+(---------------------------------------------------------------------) Tj T*
+(DESCRIPTION                              QTY      UNIT        AMOUNT) Tj T*
+(---------------------------------------------------------------------) Tj T*
+(Document Pipeline Enterprise License       1    $3,200.00   $3,200.00) Tj T*
+(OCR & Table Extraction Pack \(50k pages\)    1    $1,120.00   $1,120.00) Tj T*
+(Dedicated Onboarding & Webhook Setup       5      $100.00     $500.00) Tj T*
+(---------------------------------------------------------------------) Tj T*
+(SUBTOTAL:                                                   $4,820.00) Tj T*
+(TAX \(0% - Exempt\):                                              $0.00) Tj T*
+(TOTAL DUE:                                                  $4,820.00) Tj T*
+(---------------------------------------------------------------------) Tj T*
+() Tj T*
+(Notes: Please remit payment by wire or ACH before the due date.) Tj T*
+(Thank you for your business.) Tj T*
+ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Courier >> endobj
+6 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000001671 00000 n 
+0000001739 00000 n 
+trailer << /Size 7 /Root 1 0 R >>
+startxref
+1814
+%%EOF

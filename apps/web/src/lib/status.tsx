@@ -11,7 +11,7 @@ const STATUS_META: Record<ProcessingStatus, { label: string; tag: string; dot: s
 export function StatusTag({ status }: { status: ProcessingStatus }) {
   const meta = STATUS_META[status];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs font-medium ${meta.tag}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[13px] font-medium ${meta.tag}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
       {meta.label}
     </span>

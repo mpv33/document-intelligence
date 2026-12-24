@@ -16,30 +16,24 @@ const NAV = [
 ] as const;
 
 const MCP_READ_TOOLS = [
-  { name: 'whoami', desc: 'Inspect the active API key and its scopes.' },
   { name: 'list_documents', desc: 'List uploaded documents with status and metadata.' },
   { name: 'get_document', desc: 'Fetch a single document record by ID.' },
-  { name: 'get_document_result', desc: 'Fetch extracted pages, tables, layout, and evidence spans.' },
-  { name: 'list_agent_workflows', desc: 'List available preset agent workflows.' },
-  { name: 'get_agent_run', desc: 'Inspect an agent run, its step statuses, and tool traces.' },
+  { name: 'get_document_result', desc: 'Fetch the full extracted JSON: pages, blocks, tables and evidence IDs.' },
+  { name: 'get_audit', desc: 'Fetch an audit run, or the latest runs for a document, with findings and reviews.' },
 ];
 
 const MCP_WRITE_TOOLS = [
   { name: 'upload_document', desc: 'Upload a base64-encoded PDF, DOCX, or image.' },
-  { name: 'classify_document', desc: 'Classify a document with evidence-backed labels.' },
-  { name: 'summarize_document', desc: 'Generate a grounded summary of a document.' },
-  { name: 'ask_document', desc: 'Ask a question and get an answer cited to evidence IDs.' },
-  { name: 'run_audit', desc: 'Run a configured audit against a document.' },
-  { name: 'start_agent_workflow', desc: 'Start a multi-step agent workflow on a document.' },
-  { name: 'approve_agent_run', desc: 'Approve or reject a run paused at a human checkpoint.' },
+  { name: 'extract_fields', desc: 'Extract custom fields from a plain-language prompt, with evidence for each value.' },
+  { name: 'run_audit', desc: 'Audit a document against plain-language instructions or a starter template.' },
 ];
 
 const WEBHOOK_EVENTS = [
   { event: 'document.processed', desc: 'Document finished the 8-stage extraction pipeline.' },
   { event: 'document.failed', desc: 'Document processing failed after retries.' },
-  { event: 'audit.completed', desc: 'An audit run finished with pass, warn, or fail.' },
-  { event: 'agent.run.waiting_approval', desc: 'An agent workflow paused at a human checkpoint.' },
-  { event: 'agent.run.completed', desc: 'An agent workflow completed all steps.' },
+  { event: 'audit.completed', desc: 'A rule-based audit run (POST /audit/runs) finished.' },
+  { event: 'agent.run.waiting_approval', desc: 'An agent workflow paused for a human approval step.' },
+  { event: 'agent.run.completed', desc: 'An agent workflow finished successfully.' },
   { event: 'agent.run.failed', desc: 'An agent workflow failed.' },
   { event: 'webhook.test', desc: 'Sent when you trigger a test delivery from the console or API.' },
 ];
@@ -140,8 +134,9 @@ export function DeveloperDocs({ health }: { health: HealthState }) {
               Build with Document Intelligence
             </h1>
             <p className="mt-3 max-w-2xl text-[15px] leading-7 text-ink-muted">
-              Practical guides for calling the REST API, using the typed TypeScript SDK, verifying signed webhooks, and connecting
-              AI assistants through the MCP server.
+              Practical guides for calling the REST API, getting AI suggestions for each document, extracting fields with
+              confidence scores and human approval, running AI audits, verifying signed webhooks, and connecting AI
+              assistants through the MCP server.
             </p>
             <div className="mt-5 flex flex-wrap gap-2 lg:hidden">
               {NAV.map((item) => (
@@ -165,8 +160,8 @@ export function DeveloperDocs({ health }: { health: HealthState }) {
             </p>
 
             <div className="grid gap-3 sm:grid-cols-3">
-              <InfoCard title="read" body="Allows GET and HEAD requests across documents, jobs, audits, and agent runs." />
-              <InfoCard title="write" body="Allows uploads, AI operations, audit runs, agent starts, approvals, and webhooks." />
+              <InfoCard title="read" body="Allows GET and HEAD requests: documents, results, integrity checks, suggestions, field runs, and audits." />
+              <InfoCard title="write" body="Allows uploads, reprocessing, deletes, custom fields, field value reviews, AI audits, finding reviews, and saved prompts." />
               <InfoCard title="admin" body="Allows key management, usage queries, and implies read + write." />
             </div>
 
@@ -190,34 +185,64 @@ curl -H "X-API-Key: dik_live_your_key" \\
           {/* 2. REST API */}
           <DocSection id="rest-api" title="2. REST API" subtitle="All endpoints live under /api/v1 and return a consistent JSON envelope.">
             <CodeBlock
-              label="Upload, fetch extracted JSON, ask AI, and start an agent run"
+              label="Upload, read the JSON, get suggestions, extract and review fields, then run an AI audit"
               code={`# 1. Upload a PDF, DOCX, or image (returns 201 with document id)
 curl -X POST ${DOCS_API}/documents \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -F "file=@invoice.pdf"
 
-# 2. Fetch the normalized document (pages, tables, layout, evidence)
+# 2. Full extracted JSON in one call (409 RESULT_NOT_READY with the status while processing)
 curl ${DOCS_API}/documents/doc_3f1c/result \\
   -H "Authorization: Bearer $DI_API_KEY"
 
-# 3. Ask a question grounded to evidence IDs
-curl -X POST ${DOCS_API}/ai/documents/doc_3f1c/qa \\
-  -H "Authorization: Bearer $DI_API_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"question": "What is the total amount due and payment deadline?"}'
+# 3. AI suggestions for this document: its type plus field and audit prompts
+curl ${DOCS_API}/documents/doc_3f1c/suggestions \\
+  -H "Authorization: Bearer $DI_API_KEY"
 
-# 4. Run a multi-step agent workflow
-curl -X POST ${DOCS_API}/agents/runs \\
+# 4. Custom fields from a plain-language prompt
+#    Each value has a confidence from 0 to 1, evidenceIds, or a reason when null
+curl -X POST ${DOCS_API}/documents/doc_3f1c/fields \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"documentId": "doc_3f1c", "workflowId": "full-document-audit"}'
+  -d '{"prompt": "invoice number, vendor, total amount and due date"}'
 
-# 5. Approve a run paused at a human checkpoint
-curl -X POST ${DOCS_API}/agents/runs/agrun_7c2e/approve \\
+# 5. Human approval: approve, edit, or reject a value (e.g. confidence < 0.85)
+curl -X PATCH ${DOCS_API}/documents/doc_3f1c/fields/fld_8a21/values/dueDate \\
   -H "Authorization: Bearer $DI_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"approved": true, "reviewer": "ops@company.com"}'`}
+  -d '{"status": "edited", "editedValue": "2027-01-15", "note": "Checked against page 1"}'
+
+# 6. AI audit from plain-language instructions (or {"templateId": "invoice"})
+curl -X POST ${DOCS_API}/documents/doc_3f1c/audits \\
+  -H "Authorization: Bearer $DI_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"instructions": "Total must equal subtotal plus tax. Due date must be after the invoice date."}'
+
+# 7. Accept or dismiss a finding; the outcome is recalculated
+curl -X PATCH ${DOCS_API}/audits/aud_7c2e/findings/fnd_1 \\
+  -H "Authorization: Bearer $DI_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"status": "dismissed", "note": "Shipping is included in the total"}'`}
             />
+
+            <CodeBlock
+              label="Field run value with confidence and review"
+              code={`"values": {
+  "totalAmount": { "value": 4820, "confidence": 0.96, "evidenceIds": ["ev_91ad"] },
+  "dueDate": {
+    "value": "2027-01-12",
+    "confidence": 0.72,
+    "evidenceIds": ["ev_14"],
+    "review": { "status": "edited", "editedValue": "2027-01-15", "reviewedAt": "2026-12-24T11:02:00Z" }
+  },
+  "poNumber": { "value": null, "evidenceIds": [], "reason": "Not in the document" }
+}`}
+            />
+
+            <p className="text-xs leading-5 text-ink-muted">
+              The workspace flags a value for human approval when its confidence is below <strong>0.85</strong>, the score is
+              missing, or the value is <code>null</code>. Your integration can apply the same rule before using a value.
+            </p>
 
             <div className="overflow-hidden rounded-xl border border-surface-line">
               <table className="w-full text-left text-xs">
@@ -231,25 +256,26 @@ curl -X POST ${DOCS_API}/agents/runs/agrun_7c2e/approve \\
                   <tr>
                     <td className="px-4 py-2.5 font-medium text-ink-strong">Documents &amp; Jobs</td>
                     <td className="px-4 py-2.5 font-mono text-ink-muted">
-                      POST /documents · GET /documents/:id/result · POST /documents/:id/reprocess · GET /jobs/:id
+                      POST /documents · GET /documents/:id/result · GET /documents/:id/file · GET /documents/:id/verify · POST
+                      /documents/:id/reprocess · DELETE /documents/:id · GET /jobs/:id
                     </td>
                   </tr>
                   <tr>
-                    <td className="px-4 py-2.5 font-medium text-ink-strong">AI Engine</td>
+                    <td className="px-4 py-2.5 font-medium text-ink-strong">Suggestions</td>
+                    <td className="px-4 py-2.5 font-mono text-ink-muted">GET /documents/:id/suggestions</td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2.5 font-medium text-ink-strong">Custom fields</td>
                     <td className="px-4 py-2.5 font-mono text-ink-muted">
-                      POST /ai/documents/:id/classify · extract · summarize · qa · analyze · POST /ai/compare
+                      POST /documents/:id/fields · GET /documents/:id/fields · PATCH /documents/:id/fields/:runId/values/:fieldName ·
+                      GET/POST/DELETE /saved-prompts
                     </td>
                   </tr>
                   <tr>
-                    <td className="px-4 py-2.5 font-medium text-ink-strong">Audit Engine</td>
+                    <td className="px-4 py-2.5 font-medium text-ink-strong">AI audit</td>
                     <td className="px-4 py-2.5 font-mono text-ink-muted">
-                      GET /audit/templates · POST /audit/configs · POST /audit/runs · PATCH /audit/runs/:id/findings/:findingId
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-2.5 font-medium text-ink-strong">Agent Workflows</td>
-                    <td className="px-4 py-2.5 font-mono text-ink-muted">
-                      GET /agents/workflows · POST /agents/runs · GET /agents/runs/:id · POST /agents/runs/:id/approve
+                      POST /documents/:id/audits · GET /documents/:id/audits · GET /audits/:runId · PATCH
+                      /audits/:runId/findings/:findingId · GET /audit-templates
                     </td>
                   </tr>
                   <tr>
@@ -275,7 +301,7 @@ curl -X POST ${DOCS_API}/agents/runs/agrun_7c2e/approve \\
           {/* 3. TypeScript SDK */}
           <DocSection id="sdk" title="3. TypeScript SDK" subtitle="Typed client in packages/sdk (document-intelligence-sdk) with automatic retries and polling helpers.">
             <CodeBlock
-              label="End-to-end document review with the SDK"
+              label="Upload, suggestions, custom fields with review, and AI audit with the SDK"
               code={`import { readFile } from 'node:fs/promises';
 import { DocumentIntelligenceClient, DocumentIntelligenceError } from 'document-intelligence-sdk';
 
@@ -291,19 +317,29 @@ const bytes = await readFile('./invoice.pdf');
 const doc = await di.documents.upload(bytes, 'invoice.pdf', 'application/pdf');
 await di.documents.waitForDocument(doc.id);
 
-// 2. Inspect structured output or ask a question
+// 2. Full extracted JSON, plus an integrity check of the stored original
 const result = await di.documents.result(doc.id);
-const answer = await di.ai.qa(doc.id, { question: 'Who is the vendor?' });
+const integrity = await di.documents.verify(doc.id); // { valid: true, sha256: '…' }
 
-// 3. Start an agent workflow and wait until completed or waiting_approval
-const run = await di.agents.start({
-  documentId: doc.id,
-  workflowId: 'full-document-audit',
-});
-const latest = await di.agents.waitForRun(run.id);
+// 3. AI suggestions tailored to this document
+const hints = await di.documents.suggestions(doc.id);
+console.log(hints.documentType, hints.fieldsSuggestions, hints.auditSuggestions);
 
-if (latest.status === 'waiting_approval') {
-  await di.agents.approve(latest.id, { approved: true, reviewer: 'ci-bot' });
+// 4. Custom fields, then human approval for uncertain values
+const run = await di.documents.fields(doc.id, 'invoice number, vendor, total and due date');
+console.log(run.values.totalAmount); // { value: 1250, confidence: 0.96, evidenceIds: ['ev_…'] }
+
+for (const [name, v] of Object.entries(run.values)) {
+  if (v.value === null || (v.confidence ?? 0) < 0.85) {
+    await di.documents.reviewField(doc.id, run.id, name, { status: 'approved', note: 'Checked by AP team' });
+  }
+}
+
+// 5. AI audit, then review a finding
+const audit = await di.audits.run(doc.id, { instructions: hints.auditSuggestions[0] });
+const failed = audit.findings.find((f) => f.result === 'failed');
+if (failed) {
+  await di.audits.review(audit.id, failed.id, { status: 'accepted', note: 'Sent back to vendor' });
 }`}
             />
 
@@ -320,7 +356,7 @@ if (latest.status === 'waiting_approval') {
           </DocSection>
 
           {/* 4. Webhooks */}
-          <DocSection id="webhooks" title="4. Webhooks" subtitle="Receive signed HTTPS events when documents, audits, or agent runs change state.">
+          <DocSection id="webhooks" title="4. Webhooks" subtitle="Receive signed HTTPS events when documents, rule-based audits, or agent workflows change state.">
             <p className="text-sm leading-6 text-ink">
               Register an endpoint in the <a href="/developer" className="font-medium text-brand underline underline-offset-2">Developer Console</a>{' '}
               or via <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">POST /api/v1/webhooks</code>. Each delivery
@@ -377,7 +413,7 @@ app.post('/webhooks/di', express.raw({ type: 'application/json' }), (req, res) =
           </DocSection>
 
           {/* 5. MCP Server */}
-          <DocSection id="mcp" title="5. MCP Server" subtitle="Connect Cursor, Claude Desktop, or any MCP client to Document Intelligence over stdio.">
+          <DocSection id="mcp" title="5. MCP Server" subtitle="Connect Cursor, Claude Desktop, or any MCP client through the hosted endpoint or a local stdio server.">
             <p className="text-sm leading-6 text-ink">
               The hosted MCP endpoint is{' '}
               <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">{DOCS_API}/mcp</code>. Add it to Cursor or any
@@ -425,8 +461,8 @@ app.post('/webhooks/di', express.raw({ type: 'application/json' }), (req, res) =
             />
 
             <p className="text-xs leading-5 text-ink-muted">
-              A read-only key always runs in read-only mode. Set <code>DI_MCP_READ_ONLY=&quot;true&quot;</code> to also hide the 7 write
-              tools for a read-write key. The API still checks the key&apos;s scopes on every call.
+              A read-only key always runs in read-only mode. Set <code>DI_MCP_READ_ONLY=&quot;true&quot;</code> to also hide the{' '}
+              {MCP_WRITE_TOOLS.length} write tools for a read-write key. The API still checks the key&apos;s scopes on every call.
             </p>
 
             <div className="grid gap-4 md:grid-cols-2">

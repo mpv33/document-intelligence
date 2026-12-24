@@ -1,4 +1,4 @@
-import type { PlatformServices } from './app';
+import type { IntelligenceServices, PlatformServices } from './app';
 import { apiConfig } from './config';
 import { connectMongo, type Mongo } from './core/database';
 import { EventBus } from './core/event-bus';
@@ -9,6 +9,8 @@ import { MongoAgentRunRepository } from './modules/agents/agent.mongo-repository
 import { AgentService } from './modules/agents/agent.service';
 import { AiExecutionStore } from './modules/ai/ai-execution.mongo-repository';
 import { AiService } from './modules/ai/ai.service';
+import { AiAuditRunStore } from './modules/ai-audits/ai-audit.mongo-repository';
+import { AiAuditService } from './modules/ai-audits/ai-audit.service';
 import { AuditConfigStore, AuditRunStore } from './modules/audit/audit.mongo-repository';
 import { AuditService } from './modules/audit/audit.service';
 import { MongoApiKeyRepository } from './modules/developer/api-key.mongo-repository';
@@ -16,7 +18,10 @@ import { ApiKeyService } from './modules/developer/api-key.service';
 import { DocumentStore } from './modules/documents/document.mongo-repository';
 import { DocumentsService } from './modules/documents/documents.service';
 import { GridFsFileStorage } from './modules/documents/file.storage';
+import { FieldRunStore } from './modules/fields/field-run.mongo-repository';
+import { FieldsService } from './modules/fields/fields.service';
 import { JobStore } from './modules/jobs/job.mongo-repository';
+import { SavedPromptStore } from './modules/saved-prompts/saved-prompt.mongo-repository';
 import { MongoWebhookRepository } from './modules/webhooks/webhook.mongo-repository';
 import { WebhookService } from './modules/webhooks/webhook.service';
 
@@ -27,6 +32,7 @@ export interface Container {
   audit: AuditService;
   agents: AgentService;
   platform: PlatformServices;
+  intelligence: IntelligenceServices;
   close(): Promise<void>;
 }
 
@@ -44,6 +50,9 @@ export async function createContainer(): Promise<Container> {
   const apiKeyRepo = new MongoApiKeyRepository(db);
   const webhookRepo = new MongoWebhookRepository(db);
   const accountRepo = new MongoAccountRepository(db);
+  const fieldRunRepo = new FieldRunStore(db);
+  const aiAuditRunRepo = new AiAuditRunStore(db);
+  const savedPromptRepo = new SavedPromptStore(db);
 
   await Promise.all([
     documentRepo.ensureIndexes(),
@@ -55,6 +64,9 @@ export async function createContainer(): Promise<Container> {
     apiKeyRepo.ensureIndexes(),
     webhookRepo.ensureIndexes(),
     accountRepo.ensureIndexes(),
+    fieldRunRepo.ensureIndexes(),
+    aiAuditRunRepo.ensureIndexes(),
+    savedPromptRepo.ensureIndexes(),
   ]);
 
   // Events flow one way: services publish to the bus, the bus feeds webhook delivery.
@@ -71,6 +83,11 @@ export async function createContainer(): Promise<Container> {
   const ai = new AiService(documents, aiExecutionRepo);
   const audit = new AuditService(documents, ai, auditConfigRepo, auditRunRepo, bus);
   const agents = new AgentService(agentRunRepo, documents, ai, audit, bus);
+  const intelligence: IntelligenceServices = {
+    fields: new FieldsService(documents, ai, fieldRunRepo),
+    aiAudits: new AiAuditService(documents, ai, aiAuditRunRepo),
+    savedPrompts: savedPromptRepo,
+  };
 
   const platform: PlatformServices = {
     keys: new ApiKeyService(apiKeyRepo),
@@ -88,6 +105,7 @@ export async function createContainer(): Promise<Container> {
     audit,
     agents,
     platform,
+    intelligence,
     async close() {
       await documents.close();
       await webhooks.drain();
