@@ -3,6 +3,10 @@ import type { DocumentMetadata, ParsedDocument, ParsedPage, TextItem } from 'sha
 type PdfJs = typeof import('pdfjs-dist');
 
 async function loadPdfJs(): Promise<PdfJs> {
+  if (!(globalThis as Record<string, unknown>).pdfjsWorker) {
+    // @ts-expect-error pdfjs-dist does not ship type declarations for pdf.worker.mjs
+    (globalThis as Record<string, unknown>).pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+  }
   return import('pdfjs-dist/legacy/build/pdf.mjs') as Promise<PdfJs>;
 }
 

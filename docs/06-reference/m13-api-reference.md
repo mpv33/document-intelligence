@@ -1,4 +1,8 @@
-# API Reference
+# M13 · API Reference
+
+[← M12 · Data Model](./m12-data-model.md) · [Guide index](../README.md) · [M14 · Operations & Deployment →](./m14-operations-deployment.md)
+
+Every `/api/v1` endpoint in one table. Live, interactive version: `/api/v1/docs` (Swagger UI); machine-readable spec: `/api/v1/openapi.json`. The module that owns each group is linked in the [guide index](../README.md).
 
 Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: false, error: { code, message, details? } }`. List endpoints return an array and put the total in the `X-Total-Count` header.
 
@@ -25,8 +29,10 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `GET` | `/documents/:id/file` | 200 | Original file. Inline for PDF/images, attachment otherwise; `?download=1` forces download. Sent with `Content-Security-Policy: sandbox`. |
 | `GET` | `/documents/:id/verify` | 200 | `{ sha256, expectedSha256, valid }`: stored original vs. processed checksum. 409 while processing. |
 | `DELETE` | `/documents/:id` | 200 | Delete record, result, original, and its jobs |
-| `POST` | `/documents/:id/fields` | 201 | Body: `prompt` (≤ 2000 chars). The LLM interprets the prompt into typed fields, then answers each from the extracted JSON only. Returns `{ prompt, fields[{name,type,description}], values{name:{value, evidenceIds, reason?}}, model, promptVersion, contextTrimmed }`. Missing values are `null` with a `reason`. 409 while processing. |
+| `POST` | `/documents/:id/fields` | 201 | Body: `prompt` (≤ 2000 chars). The LLM interprets the prompt into typed fields, then answers each from the extracted JSON only. Returns `{ prompt, fields[{name,type,description}], values{name:{value, confidence, evidenceIds, reason?}}, model, promptVersion, contextTrimmed }`. Missing values are `null` with a `reason`. 409 while processing. |
 | `GET` | `/documents/:id/fields` | 200 | Previous field runs, newest first. Query: `limit` (1–100, default 20). |
+| `PATCH` | `/documents/:id/fields/:runId/values/:fieldName` | 200 | Body: `status` (`approved`, `edited`, `rejected`), optional `editedValue`, `note`. Stores the reviewer decision on that value; `edited` also replaces the value. |
+| `GET` | `/documents/:id/suggestions` | 200 | Detected document type plus tailored placeholders and clickable prompts for custom fields and AI audit. Cached per document version. 409 while processing. |
 | `GET` | `/audit-templates` | 200 | Starter audit instructions: `invoice`, `contract`, `document-quality`. |
 | `POST` | `/documents/:id/audits` | 201 | Body: `instructions` (≤ 6000 chars) and/or `templateId`. Returns checks, findings (`passed`, `failed`, `not_applicable`; severity; explanation; evidence IDs; `computed` values for arithmetic and date checks) and an outcome (`passed`, `needs_review`, `failed`). |
 | `GET` | `/documents/:id/audits` | 200 | Audit runs for a document, newest first. |
@@ -81,25 +87,15 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 
 **Session cookie rules.** `di_session` is `HttpOnly`, `SameSite=Strict`, and `Secure` in production. User sessions last 7 days and super admin sessions 12 hours, with no sliding renewal. Logout and organization switching revoke the old token server-side. Cookie-authenticated writes and sign-in/sign-up/logout requests from an origin other than the API or a trusted web origin (`trustedWebOrigins` in `apps/api/src/config/index.ts`) return `403 CSRF_ORIGIN_REJECTED`.
 
+**Legacy groups.** `/ai/*`, `/audit/*` (configs and runs), and `/agents/*` are earlier modules that are still mounted and tested, though the workspace now uses custom fields (`/documents/:id/fields`) and AI audit (`/documents/:id/audits`).
 
-```bash
-API=https://document-intelligence-m.vercel.app/api/v1   # or http://localhost:3001/api/v1
-KEY="X-API-Key: $DI_API_KEY"
-curl -H "$KEY" -F file=@invoice.pdf $API/documents
-curl -H "$KEY" "$API/jobs?documentId=<id>"
-curl -H "$KEY" $API/documents/<id>/result
-curl -H "$KEY" -X POST $API/documents/<id>/reprocess
-curl -H "$KEY" -X POST -H "Content-Type: application/json" -d '{"question":"What is the total?"}' $API/ai/documents/<id>/qa
+## Quickstart
 
-# Audit: copy a template into a config, run it, review a finding
-curl -s -H "$KEY" $API/audit/templates | jq '.data[] | select(.id=="invoice") | .config' > invoice-config.json
-curl -H "$KEY" -X POST -H "Content-Type: application/json" -d @invoice-config.json $API/audit/configs
-curl -H "$KEY" -X POST -H "Content-Type: application/json" -d '{"documentId":"<id>","configId":"<acfg_id>"}' $API/audit/runs
-curl -H "$KEY" -X PATCH -H "Content-Type: application/json" -d '{"status":"dismissed","reviewer":"alex","note":"Checked PO"}' \
-  $API/audit/runs/<arun_id>/findings/<fnd_id>
-```
+See the end-to-end curl quickstart in the root [`README.md`](../../README.md), or jump to the module that owns each step:
 
-Accepted formats: PDF, DOCX, PNG, JPEG, WebP, TIFF, GIF. Unsupported files are accepted at upload and marked `failed` with `UNSUPPORTED_FILE_TYPE`.
+- [M4 · Documents & Processing Jobs](../03-documents-and-extraction/m04-documents-jobs.md)
+- [M6 · AI Engine & Custom Fields](../04-ai-and-audit/m06-ai-engine-custom-fields.md)
+- [M7 · AI Audit](../04-ai-and-audit/m07-ai-audit.md)
 
 ## Validation
 
@@ -136,3 +132,7 @@ Engine codes (in `result.errors` / `result.warnings`): fatal `EMPTY_FILE`, `FILE
 Job error codes (in `job.lastError` and the document's failed result): `ORIGINAL_NOT_STORED`, `JOB_FAILED`.
 
 Audit run warnings (in `run.warnings`; the run still succeeds): `EXTRACTION_FAILED`, `EXTRACTION_SKIPPED`, `UNKNOWN_FIELD_IGNORED`.
+
+---
+
+[← M12 · Data Model](./m12-data-model.md) · [Guide index](../README.md) · [M14 · Operations & Deployment →](./m14-operations-deployment.md)

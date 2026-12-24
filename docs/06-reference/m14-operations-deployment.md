@@ -1,4 +1,11 @@
-# Operations
+# M14 · Operations & Deployment
+
+[← M13 · API Reference](./m13-api-reference.md) · [Guide index](../README.md) · [M15 · Design Decisions →](./m15-design-decisions.md)
+
+| | |
+|---|---|
+| **Owns** | Commands, tests, configuration, logging, Vercel deployment, known limits |
+| **Source** | `package.json` scripts, `tests/`, `apps/api/src/config/index.ts`, `apps/api/src/core/logger.ts`, `vercel.json`, `api/index.ts` |
 
 ## Tests and Commands
 
@@ -75,6 +82,7 @@ One Vercel project serves both apps (`vercel.json`):
 - Function limits: 60 s max duration, 1024 MB memory.
 - Set `MONGO_URI` in Vercel project settings and allow `0.0.0.0/0` in Atlas Network Access.
 - Optional: set `OPENAI_API_KEY` to use the live model instead of the mock provider, and `PLATFORM_SUPER_ADMIN_KEY` to enable `/api/v1/admin/*` and the operator admin view.
+- `functions["api/index.ts"].includeFiles` ships `node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs`, which pdf.js loads dynamically and the bundler would otherwise drop (see [M5](../03-documents-and-extraction/m05-extraction-engine.md#pdf-worker-on-serverless)).
 
 ## Limits
 
@@ -88,3 +96,7 @@ One Vercel project serves both apps (`vercel.json`):
 - An audit run makes one AI extraction call plus one call per `ai_anomaly` rule, one after another. A live invoice audit took about 13 s, so configs with many AI rules can approach the 60 s limit on Vercel.
 - AI-extracted field values can differ between runs, so audit results are reproducible only for the same field values. AI anomaly findings can be wrong; they start as `open` for human review.
 - Anonymous `/api/v1` calls are rejected with `401` (`authEnabled` is `true` in `config/index.ts`). Documents created before tenancy have no `orgId`, so only the platform super admin key can see them. Rate-limit counters and webhook retry timers are in-process; multi-instance or serverless deployments need a shared store/queue for durable retries. Webhook URL checks inspect literal hosts only (no DNS rebinding protection).
+
+---
+
+[← M13 · API Reference](./m13-api-reference.md) · [Guide index](../README.md) · [M15 · Design Decisions →](./m15-design-decisions.md)

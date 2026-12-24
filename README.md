@@ -55,8 +55,13 @@ Upload (PDF, DOCX, image)
 │   └── sdk/                      # Typed TypeScript client (document-intelligence-sdk)
 ├── tests/                        # Unit, engine, API, SDK, and MCP tests (Vitest)
 └── docs/
-    ├── guide/                    # Modular technical guide (start at guide/README.md)
-    └── decisions.md              # Architecture decision records (ADRs)
+    ├── README.md                 # Technical guide index (start here)
+    ├── 01-architecture/          # M1 platform architecture
+    ├── 02-auth-and-access/       # M2 auth & accounts, M3 API keys & tenancy
+    ├── 03-documents-and-extraction/  # M4 documents & jobs, M5 extraction engine
+    ├── 04-ai-and-audit/          # M6 AI engine & custom fields, M7 AI audit
+    ├── 05-integrations-and-web/  # M8 webhooks, M9 SDK, M10 MCP, M11 workspace
+    └── 06-reference/             # M12 data model, M13 API, M14 ops, M15 decisions
 ```
 
 ---
@@ -201,11 +206,19 @@ Both the web app and API deploy together via `vercel.json` and `api/index.ts`:
 
 ## Documentation
 
-- [Technical Guide](docs/guide/README.md) — modular guide index
-  - [Architecture](docs/guide/architecture.md) — monorepo layout, Express API, packages, entrypoints
-  - [Pipeline & Jobs](docs/guide/pipeline-and-jobs.md) — 8-stage engine, job queue, retries, status rules, output contract
-  - [Generative AI Engine](docs/guide/ai-engine.md) — providers, prompts, schemas, grounding
-  - [Configurable Audit Engine](docs/guide/audit-engine.md) — rule types, findings, outcomes, review, versions
-  - [API Reference](docs/guide/api-reference.md) — endpoints, validation, error codes
-  - [Operations](docs/guide/operations.md) — commands, tests, configuration, deployment, limits
-- [Architecture Decisions](docs/decisions.md) — MongoDB Atlas, Express 5, npm workspaces, engine package, Vercel, config, job queue, AI engine, audit engine
+- [Technical Guide](./docs/README.md) — platform developer guide, one module per file, with HLD/LLD diagrams
+  - [M1 · Platform Architecture](./docs/01-architecture/m01-platform-architecture.md)
+  - [M2 · Authentication, Sessions & Accounts](./docs/02-auth-and-access/m02-authentication-accounts.md)
+  - [M3 · API Keys, Scopes, Rate Limiting & Tenancy](./docs/02-auth-and-access/m03-api-keys-access-control.md)
+  - [M4 · Documents & Processing Jobs](./docs/03-documents-and-extraction/m04-documents-jobs.md)
+  - [M5 · Document Extraction Engine](./docs/03-documents-and-extraction/m05-extraction-engine.md)
+  - [M6 · AI Engine & Custom Fields](./docs/04-ai-and-audit/m06-ai-engine-custom-fields.md)
+  - [M7 · AI Audit](./docs/04-ai-and-audit/m07-ai-audit.md)
+  - [M8 · Events & Webhooks](./docs/05-integrations-and-web/m08-events-webhooks.md)
+  - [M9 · TypeScript SDK](./docs/05-integrations-and-web/m09-sdk.md)
+  - [M10 · MCP Server](./docs/05-integrations-and-web/m10-mcp.md)
+  - [M11 · Web App & Workspace](./docs/05-integrations-and-web/m11-web-workspace.md)
+  - [M12 · Data Model](./docs/06-reference/m12-data-model.md)
+  - [M13 · API Reference](./docs/06-reference/m13-api-reference.md)
+  - [M14 · Operations & Deployment](./docs/06-reference/m14-operations-deployment.md)
+  - [M15 · Design Decisions & Interview Guide](./docs/06-reference/m15-design-decisions.md)
