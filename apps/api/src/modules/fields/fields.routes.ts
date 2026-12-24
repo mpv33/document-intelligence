@@ -16,7 +16,9 @@ const listQuery = z.object({
 
 const reviewFieldBody = z.object({
   status: z.enum(['approved', 'edited', 'rejected']),
-  editedValue: z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]).optional(),
+  editedValue: z
+    .union([z.string().max(10_000), z.number(), z.boolean(), z.array(z.string().max(1_000)).max(200), z.null()])
+    .optional(),
   note: z.string().trim().max(500).optional(),
 });
 

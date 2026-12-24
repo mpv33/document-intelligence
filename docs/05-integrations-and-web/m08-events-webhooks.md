@@ -13,7 +13,7 @@
 ## Events and webhooks
 
 - `core/event-bus.ts`: an in-process `EventBus`. Services call `publish(type, data)` after saving state; listeners run on `setImmediate`, so a slow webhook never delays a response or a job.
-- Published today: `document.processed` and `document.failed` (from `DocumentsService`), plus events from the older audit and agent modules. AI audit runs don't publish an event yet.
+- Published today: `document.processed` and `document.failed` (from `DocumentsService`), plus `webhook.test` from `POST /webhooks/:id/test`. Field and AI audit runs don't publish an event yet.
 - `WebhookService` subscribes to the bus and delivers to registered endpoints:
   - **Signature:** header `DI-Signature: t=<unix seconds>,v1=<HMAC-SHA256(secret, "<t>.<raw body>")>` (`packages/webhook-engine/src/signature.ts`). Including the timestamp in the signed string blocks replays with another body or after the tolerance window. The SDK ships `verifyWebhookSignature`.
   - **SSRF policy:** only http(s), no credentials in the URL, and no loopback or private-network targets (`webhookAllowPrivateNetworks: false`).

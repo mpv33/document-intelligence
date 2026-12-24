@@ -50,7 +50,7 @@ describe('Accounts, tenancy, and platform super admin', () => {
       authEnabled: true,
       adminToken: ADMIN_KEY,
     };
-    const app = createApp(documents, undefined, undefined, undefined, platform);
+    const app = createApp(documents, undefined, platform);
     server = await new Promise<Server>((resolve) => {
       const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
     });

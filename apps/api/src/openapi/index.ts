@@ -1,5 +1,3 @@
-import { aiPaths } from './ai.paths';
-import { auditPaths } from './audit.paths';
 import { developerPaths, developerSchemas } from './developer.paths';
 import { documentPaths } from './documents.paths';
 import { intelligencePaths, intelligenceSchemas } from './intelligence.paths';
@@ -8,7 +6,7 @@ import { openApiSchemas } from './schemas';
 import { systemPaths } from './system.paths';
 
 const workflowDescription = `
-Upload documents, run the 8-stage normalization pipeline, execute grounded Generative AI operations, and audit documents against configurable rules.
+Upload documents, run the 8-stage normalization pipeline, extract custom fields from plain-language prompts, and run AI audits from plain-language instructions.
 
 ### End-to-End API Workflow
 1. **Upload** — \`POST /documents\` with multipart \`file\` (PDF, DOCX, or image up to 5 MB). Duplicate files (same SHA-256) return the existing document.
@@ -16,13 +14,6 @@ Upload documents, run the 8-stage normalization pipeline, execute grounded Gener
 3. **Read Result** — \`GET /documents/{id}/result\` for the canonical \`NormalizedDocument\` (pages, blocks, tables, \`ev_...\` evidence IDs). While processing it returns \`409 RESULT_NOT_READY\` with the current status in \`details.status\`. Preview/download the original via \`GET /documents/{id}/file\` or verify SHA-256 via \`GET /documents/{id}/verify\`.
 4. **Custom fields** — \`POST /documents/{id}/fields\` with a plain-language \`prompt\`. The LLM interprets it into typed fields, then answers each from the extracted JSON with evidence IDs (or \`null\` and a reason).
 5. **AI audit** — \`POST /documents/{id}/audits\` with plain-language \`instructions\` or a \`templateId\` (\`GET /audit-templates\`). Review findings with \`PATCH /audits/{runId}/findings/{findingId}\`.
-
-### Earlier endpoints
-- **Run Generative AI** — Call \`classify\`, \`extract\`, \`summarize\`, \`qa\`, \`analyze\`, or \`compare\` under \`/ai/*\`. Every statement is tagged \`fact\` or \`inference\` and grounded to document \`evidenceIds\`.
-- **Audit AI Runs** — \`GET /ai/executions\` lists every AI run with prompt version, model, latency, attempts, and token usage.
-- **Configure an Audit** — Start from \`GET /audit/templates\`, then \`POST /audit/configs\` with the fields to extract and the rules to run. \`PUT /audit/configs/{id}\` saves a new version; \`GET /audit/configs/{id}/versions\` shows the history.
-- **Run the Audit** — \`POST /audit/runs\` with \`documentId\` and \`configId\`. Deterministic rule findings have \`source: "rule"\`; AI-assisted findings have \`source: "ai"\`. Each finding has a severity, explanation, evidence IDs, and review status. The run stores the config snapshot and rule versions it used.
-- **Review Findings** — \`PATCH /audit/runs/{id}/findings/{findingId}\` to confirm, dismiss, or resolve a finding. The outcome is recomputed and the change is added to the run's history (\`GET /audit/runs?documentId={id}\`).
 
 ### Authentication
 - **API keys:** send \`Authorization: Bearer dik_live_…\` or \`X-API-Key: dik_live_…\`. Scopes: \`read\` (GET), \`write\` (POST/PUT/PATCH/DELETE), \`admin\` (key management and developer routes).
@@ -66,20 +57,12 @@ export const openApiSpec = {
       description: 'Plain-language audit instructions turned into a checklist; code-computed arithmetic and date checks; reviewer accept/dismiss.',
     },
     {
-      name: 'Generative AI',
-      description: 'Step 4 & 5 — Grounded classification, structured extraction, summarization, Q&A, analysis, comparison, and execution logs.',
-    },
-    {
-      name: 'Audit',
-      description: 'Step 6–8 — Versioned audit configs, deterministic and AI-assisted rule runs, evidence-linked findings, and human review.',
-    },
-    {
       name: 'Developer Platform',
       description: 'API keys with scopes, rotation and revocation, per-key usage metering, and credential introspection.',
     },
     {
       name: 'Webhooks',
-      description: 'Signed event delivery with retries. Events: document.processed, document.failed, audit.completed, agent.run.*.',
+      description: 'Signed event delivery with retries. Events: document.processed, document.failed.',
     },
   ],
   paths: {
@@ -87,8 +70,6 @@ export const openApiSpec = {
     ...documentPaths,
     ...jobPaths,
     ...intelligencePaths,
-    ...aiPaths,
-    ...auditPaths,
     ...developerPaths,
   },
   components: {

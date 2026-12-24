@@ -8,7 +8,7 @@ let appPromise: Promise<Express> | undefined;
 async function getApp(): Promise<Express> {
   if (!appPromise) {
     // Webhook retries use timers, which need a long-lived process. Serverless deployments deliver the first attempt only.
-    appPromise = createContainer().then((c) => createApp(c.documents, c.ai, c.audit, c.agents, c.platform, c.intelligence));
+    appPromise = createContainer().then((c) => createApp(c.documents, c.ai, c.platform, c.intelligence));
   }
   return appPromise;
 }

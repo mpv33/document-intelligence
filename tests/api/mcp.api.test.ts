@@ -46,7 +46,7 @@ describe('Hosted MCP endpoint', () => {
     readWriteKey = (await keys.create({ name: 'mcp rw', scopes: ['read', 'write'] })).key;
     readOnlyKey = (await keys.create({ name: 'mcp ro', scopes: ['read'] })).key;
 
-    const app = createApp(documents, undefined, undefined, undefined, platform);
+    const app = createApp(documents, undefined, platform);
     server = await new Promise<Server>((resolve) => {
       const listening = createServer(app).listen(0, '127.0.0.1', () => resolve(listening));
     });

@@ -5,14 +5,12 @@ import { EventBus } from './core/event-bus';
 import { FixedWindowRateLimiter } from './middleware/rate-limiter';
 import { MongoAccountRepository } from './modules/accounts/account.mongo-repository';
 import { AccountService } from './modules/accounts/account.service';
-import { MongoAgentRunRepository } from './modules/agents/agent.mongo-repository';
-import { AgentService } from './modules/agents/agent.service';
 import { AiExecutionStore } from './modules/ai/ai-execution.mongo-repository';
+import { AiQuota } from './modules/ai/ai-quota';
+import { AiUsageStore } from './modules/ai/ai-quota.mongo-repository';
 import { AiService } from './modules/ai/ai.service';
 import { AiAuditRunStore } from './modules/ai-audits/ai-audit.mongo-repository';
 import { AiAuditService } from './modules/ai-audits/ai-audit.service';
-import { AuditConfigStore, AuditRunStore } from './modules/audit/audit.mongo-repository';
-import { AuditService } from './modules/audit/audit.service';
 import { MongoApiKeyRepository } from './modules/developer/api-key.mongo-repository';
 import { ApiKeyService } from './modules/developer/api-key.service';
 import { DocumentStore } from './modules/documents/document.mongo-repository';
@@ -29,8 +27,6 @@ export interface Container {
   mongo: Mongo;
   documents: DocumentsService;
   ai: AiService;
-  audit: AuditService;
-  agents: AgentService;
   platform: PlatformServices;
   intelligence: IntelligenceServices;
   close(): Promise<void>;
@@ -44,9 +40,7 @@ export async function createContainer(): Promise<Container> {
   const documentRepo = new DocumentStore(db);
   const jobRepo = new JobStore(db);
   const aiExecutionRepo = new AiExecutionStore(db);
-  const auditConfigRepo = new AuditConfigStore(db);
-  const auditRunRepo = new AuditRunStore(db);
-  const agentRunRepo = new MongoAgentRunRepository(db);
+  const aiUsageRepo = new AiUsageStore(db);
   const apiKeyRepo = new MongoApiKeyRepository(db);
   const webhookRepo = new MongoWebhookRepository(db);
   const accountRepo = new MongoAccountRepository(db);
@@ -58,9 +52,7 @@ export async function createContainer(): Promise<Container> {
     documentRepo.ensureIndexes(),
     jobRepo.ensureIndexes(),
     aiExecutionRepo.ensureIndexes(),
-    auditConfigRepo.ensureIndexes(),
-    auditRunRepo.ensureIndexes(),
-    agentRunRepo.ensureIndexes(),
+    aiUsageRepo.ensureIndexes(),
     apiKeyRepo.ensureIndexes(),
     webhookRepo.ensureIndexes(),
     accountRepo.ensureIndexes(),
@@ -80,9 +72,11 @@ export async function createContainer(): Promise<Container> {
   bus.subscribe((event) => webhooks.handleEvent(event));
 
   const documents = new DocumentsService(documentRepo, new GridFsFileStorage(db), jobRepo, { events: bus });
-  const ai = new AiService(documents, aiExecutionRepo);
-  const audit = new AuditService(documents, ai, auditConfigRepo, auditRunRepo, bus);
-  const agents = new AgentService(agentRunRepo, documents, ai, audit, bus);
+  const ai = new AiService(
+    aiExecutionRepo,
+    undefined,
+    new AiQuota(aiUsageRepo, apiConfig.aiDailyCallLimitPerOrg),
+  );
   const intelligence: IntelligenceServices = {
     fields: new FieldsService(documents, ai, fieldRunRepo),
     aiAudits: new AiAuditService(documents, ai, aiAuditRunRepo),
@@ -102,8 +96,6 @@ export async function createContainer(): Promise<Container> {
     mongo,
     documents,
     ai,
-    audit,
-    agents,
     platform,
     intelligence,
     async close() {

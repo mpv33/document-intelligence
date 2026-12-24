@@ -1,13 +1,5 @@
-import type { AiExecutionRecord, AiOperation } from 'shared-types';
-
-export interface AiExecutionQuery {
-  documentId?: string;
-  operation?: AiOperation;
-  limit: number;
-  offset: number;
-}
+import type { AiExecutionRecord } from 'shared-types';
 
 export interface AiExecutionRepository {
   create(record: AiExecutionRecord): Promise<AiExecutionRecord>;
-  list(query: AiExecutionQuery): Promise<{ items: AiExecutionRecord[]; total: number }>;
 }

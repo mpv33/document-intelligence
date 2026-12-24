@@ -53,7 +53,7 @@ async function startHarness(options: { limit?: number; allowPrivateNetworks?: bo
     authEnabled: true,
     adminToken: ADMIN,
   };
-  const app = createApp(documents, undefined, undefined, undefined, platform);
+  const app = createApp(documents, undefined, platform);
   const server: Server = await new Promise((resolve) => {
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
@@ -282,7 +282,8 @@ describe('Developer platform: webhooks', () => {
   it('lists the supported event types', async () => {
     const res = await call<{ events: string[] }>(h.baseUrl, 'GET', '/webhooks/events', adminKey);
     expect(res.body.data.events).toContain('document.processed');
-    expect(res.body.data.events).toContain('agent.run.waiting_approval');
+    expect(res.body.data.events).toContain('webhook.test');
+    expect(res.body.data.events).not.toContain('audit.completed');
   });
 
   it('refuses private targets unless they are explicitly allowed', async () => {
@@ -346,13 +347,13 @@ describe('Developer platform: webhooks', () => {
     });
     expect(onlyDocs.status).toBe(201);
 
-    h.webhooks.publish('audit.completed', { runId: 'aud_1' });
+    h.webhooks.publish('document.failed', { documentId: 'doc_2' });
     h.webhooks.publish('document.processed', { documentId: 'doc_1' });
     await h.webhooks.drain();
 
     const types = receiver.received.map((r) => JSON.parse(r.body).type as string);
     expect(types).toContain('document.processed');
-    expect(types).not.toContain('audit.completed');
+    expect(types).not.toContain('document.failed');
   });
 
   it('retries failed deliveries and then marks them failed', async () => {

@@ -31,10 +31,6 @@ const MCP_WRITE_TOOLS = [
 const WEBHOOK_EVENTS = [
   { event: 'document.processed', desc: 'Document finished the 8-stage extraction pipeline.' },
   { event: 'document.failed', desc: 'Document processing failed after retries.' },
-  { event: 'audit.completed', desc: 'A rule-based audit run (POST /audit/runs) finished.' },
-  { event: 'agent.run.waiting_approval', desc: 'An agent workflow paused for a human approval step.' },
-  { event: 'agent.run.completed', desc: 'An agent workflow finished successfully.' },
-  { event: 'agent.run.failed', desc: 'An agent workflow failed.' },
   { event: 'webhook.test', desc: 'Sent when you trigger a test delivery from the console or API.' },
 ];
 
@@ -356,7 +352,7 @@ if (failed) {
           </DocSection>
 
           {/* 4. Webhooks */}
-          <DocSection id="webhooks" title="4. Webhooks" subtitle="Receive signed HTTPS events when documents, rule-based audits, or agent workflows change state.">
+          <DocSection id="webhooks" title="4. Webhooks" subtitle="Receive signed HTTPS events when a document finishes or fails processing.">
             <p className="text-sm leading-6 text-ink">
               Register an endpoint in the <a href="/developer" className="font-medium text-brand underline underline-offset-2">Developer Console</a>{' '}
               or via <code className="rounded bg-surface-sidebar px-1.5 py-0.5 text-xs">POST /api/v1/webhooks</code>. Each delivery

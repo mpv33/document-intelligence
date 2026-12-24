@@ -8,47 +8,27 @@ import type {
   PromptField,
   PromptFieldValue,
   AiResult,
-  AiStatement,
-  AnalysisResult,
-  ClassificationResult,
-  ComparisonResult,
-  ExtractionFieldSchema,
-  ExtractionResult,
   NormalizedDocument,
-  QaResult,
-  SummaryResult,
 } from 'shared-types';
 import type { z } from 'zod';
 import {
   PROMPT_REGISTRY,
-  buildAnalyzePrompt,
   buildAuditEvaluatePrompt,
   buildAuditPlanPrompt,
-  buildClassifyPrompt,
-  buildComparePrompt,
-  buildExtractPrompt,
   buildFieldAnswerPrompt,
   buildFieldInterpretPrompt,
-  buildQaPrompt,
   buildSuggestPrompt,
-  buildSummarizePrompt,
 } from './prompts';
 import { AiProviderError, type AiProvider } from './providers/types';
 import { deriveAiAuditOutcome, evaluateComparison } from './ai-audit';
 import { coerceFieldValue, normalizePromptFields, toFieldName } from './prompt-fields';
 import { formatRawContext } from './raw-context';
 import {
-  analysisOutputSchema,
   auditEvaluateOutputSchema,
   auditPlanOutputSchema,
   fieldAnswerOutputSchema,
   fieldInterpretOutputSchema,
-  classificationOutputSchema,
-  comparisonOutputSchema,
-  extractionOutputSchema,
-  qaOutputSchema,
   suggestionsOutputSchema,
-  summaryOutputSchema,
 } from './schemas';
 import { filterEvidenceIds } from 'evidence-engine';
 
@@ -56,7 +36,11 @@ export interface AiEngineOptions {
   model?: string;
   maxRetries?: number;
   retryBaseMs?: number;
+  /** Upper bound on tokens the model may generate per call. */
+  maxOutputTokens?: number;
 }
+
+export const DEFAULT_MAX_OUTPUT_TOKENS = 4_096;
 
 export class AiEngineError extends Error {
   constructor(
@@ -84,10 +68,6 @@ function sleep(ms: number): Promise<void> {
 
 function evidenceSet(docs: NormalizedDocument[]): Set<string> {
   return new Set(docs.flatMap((doc) => doc.evidence.map((item) => item.id)));
-}
-
-function groundStatements<T extends { evidenceIds: string[] }>(items: T[], allowed: Set<string>): T[] {
-  return items.map((item) => ({ ...item, evidenceIds: filterEvidenceIds(item.evidenceIds, allowed) }));
 }
 
 function groundFieldValues(
@@ -145,6 +125,7 @@ export class AiEngine {
   private readonly defaultModel: string;
   private readonly maxRetries: number;
   private readonly retryBaseMs: number;
+  private readonly maxOutputTokens: number;
 
   constructor(
     private readonly provider: AiProvider,
@@ -153,6 +134,7 @@ export class AiEngine {
     this.defaultModel = options.model ?? provider.defaultModel;
     this.maxRetries = Math.max(0, options.maxRetries ?? 2);
     this.retryBaseMs = Math.max(0, options.retryBaseMs ?? 400);
+    this.maxOutputTokens = Math.max(1, options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS);
   }
 
   get providerName(): string {
@@ -161,137 +143,6 @@ export class AiEngine {
 
   get modelName(): string {
     return this.defaultModel;
-  }
-
-  async classify(
-    doc: NormalizedDocument,
-    options: { candidateLabels?: string[]; model?: string } = {},
-  ): Promise<AiResult<ClassificationResult>> {
-    const { data, execution } = await this.execute(
-      'classify',
-      buildClassifyPrompt(doc, options.candidateLabels),
-      classificationOutputSchema,
-      options.model,
-    );
-    return {
-      data: { ...data, evidenceIds: filterEvidenceIds(data.evidenceIds, evidenceSet([doc])) },
-      execution,
-    };
-  }
-
-  async extract(
-    doc: NormalizedDocument,
-    schema: ExtractionFieldSchema[],
-    options: { model?: string } = {},
-  ): Promise<AiResult<ExtractionResult>> {
-    if (schema.length === 0) {
-      throw new AiEngineError('EMPTY_EXTRACTION_SCHEMA', 'At least one extraction field is required.');
-    }
-    const { data, execution } = await this.execute(
-      'extract',
-      buildExtractPrompt(doc, schema),
-      extractionOutputSchema,
-      options.model,
-    );
-
-    const allowed = evidenceSet([doc]);
-    const fields: ExtractionResult['fields'] = {};
-    for (const [key, entry] of Object.entries(data.fields)) {
-      fields[key] = { ...entry, evidenceIds: filterEvidenceIds(entry.evidenceIds, allowed) };
-    }
-
-    const missingRequired = new Set(data.missingRequired);
-    for (const field of schema) {
-      const value = fields[field.name]?.value;
-      if (field.required && (value === null || value === undefined || value === '')) {
-        missingRequired.add(field.name);
-      }
-    }
-
-    return { data: { fields, missingRequired: Array.from(missingRequired) }, execution };
-  }
-
-  async summarize(
-    doc: NormalizedDocument,
-    options: { focus?: string; model?: string } = {},
-  ): Promise<AiResult<SummaryResult>> {
-    const { data, execution } = await this.execute(
-      'summarize',
-      buildSummarizePrompt(doc, options.focus),
-      summaryOutputSchema,
-      options.model,
-    );
-    return {
-      data: { summary: data.summary, keyPoints: groundStatements<AiStatement>(data.keyPoints, evidenceSet([doc])) },
-      execution,
-    };
-  }
-
-  async qa(
-    doc: NormalizedDocument,
-    question: string,
-    options: { model?: string } = {},
-  ): Promise<AiResult<QaResult>> {
-    if (!question.trim()) {
-      throw new AiEngineError('EMPTY_QUESTION', 'Question cannot be empty.');
-    }
-    const { data, execution } = await this.execute(
-      'qa',
-      buildQaPrompt(doc, question.trim()),
-      qaOutputSchema,
-      options.model,
-    );
-    const allowed = evidenceSet([doc]);
-    return {
-      data: {
-        answer: data.answer,
-        grounded: data.grounded,
-        statements: groundStatements<AiStatement>(data.statements, allowed),
-        evidenceIds: filterEvidenceIds(data.evidenceIds, allowed),
-      },
-      execution,
-    };
-  }
-
-  async compare(
-    docs: NormalizedDocument[],
-    options: { focus?: string; model?: string } = {},
-  ): Promise<AiResult<ComparisonResult>> {
-    if (docs.length < 2) {
-      throw new AiEngineError('COMPARE_MIN_DOCUMENTS', 'At least two documents are required for comparison.');
-    }
-    const { data, execution } = await this.execute(
-      'compare',
-      buildComparePrompt(docs, options.focus),
-      comparisonOutputSchema,
-      options.model,
-    );
-    const allowed = evidenceSet(docs);
-    return {
-      data: {
-        summary: data.summary,
-        similarities: groundStatements<AiStatement>(data.similarities, allowed),
-        differences: groundStatements<AiStatement>(data.differences, allowed),
-        documentIds: docs.map((doc) => doc.id),
-      },
-      execution,
-    };
-  }
-
-  async analyze(
-    doc: NormalizedDocument,
-    options: { instructions?: string; model?: string } = {},
-  ): Promise<AiResult<AnalysisResult>> {
-    const { data, execution } = await this.execute(
-      'analyze',
-      buildAnalyzePrompt(doc, options.instructions),
-      analysisOutputSchema,
-      options.model,
-    );
-    return {
-      data: { overview: data.overview, findings: groundStatements(data.findings, evidenceSet([doc])) },
-      execution,
-    };
   }
 
   /** Step 1 of custom fields: turn the plain-language prompt into typed fields. */
@@ -470,6 +321,7 @@ export class AiEngine {
           systemPrompt: template.system,
           userPrompt,
           model,
+          maxTokens: this.maxOutputTokens,
         });
 
         let parsedJson: unknown;

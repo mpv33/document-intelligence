@@ -39,7 +39,7 @@ Upload (PDF, DOCX, image)
 │   │       ├── config/           # Non-secret settings (secrets live in .env)
 │   │       ├── core/             # Database, HTTP errors, Zod validation, logger, event bus
 │   │       ├── middleware/       # Auth, rate limiting, request logging, error handling
-│   │       ├── modules/          # accounts, admin, documents, jobs, ai, audit, agents, developer, webhooks
+│   │       ├── modules/          # accounts, admin, documents, jobs, fields, ai-audits, saved-prompts, ai, developer, webhooks, mcp
 │   │       └── openapi/          # Modular Swagger/OpenAPI: one file per resource group
 │   └── mcp-server/               # MCP stdio server for AI assistants
 ├── api/
@@ -48,9 +48,7 @@ Upload (PDF, DOCX, image)
 │   ├── shared-types/             # Shared TypeScript contracts
 │   ├── evidence-engine/          # Shared evidence tracking & ID filtering (used by M1, M3, M4)
 │   ├── document-engine/          # Modular pipeline (parsers, ocr, layout, normalization)
-│   ├── ai-engine/                # Providers, prompts, Zod schemas, grounded AI operations
-│   ├── audit-engine/             # Rules, config validation & versioning, findings, review
-│   ├── agent-engine/             # Specialist agents, tool registry, workflow runner & checkpoints
+│   ├── ai-engine/                # Providers, prompts, Zod schemas: custom fields, AI audit, suggestions
 │   ├── webhook-engine/           # HMAC-SHA256 signing/verification and SSRF URL policy
 │   └── sdk/                      # Typed TypeScript client (document-intelligence-sdk)
 ├── tests/                        # Unit, engine, API, SDK, and MCP tests (Vitest)
@@ -119,11 +117,6 @@ Base path: `/api/v1`. Interactive docs: [`/api/v1/docs`](https://document-intell
 2. **Track:** poll `GET /jobs?documentId={id}` or `GET /documents/{id}` until `status` is `completed`, `partial`, or `failed`. Retry failed jobs with `POST /jobs/{id}/retry`.
 3. **Read:** `GET /documents/{id}/result` returns the `NormalizedDocument` (pages, tables, `ev_…` evidence IDs). Use `/file` to preview or download the original and `/verify` to check its SHA-256.
 4. **Custom fields:** `POST /documents/{id}/fields` with a plain-language `prompt`. **AI audit:** `POST /documents/{id}/audits` with `instructions` or a `templateId`, then review findings with `PATCH /audits/{runId}/findings/{findingId}`.
-   Earlier endpoints remain available: `/ai/documents/{id}/{classify,extract,summarize,qa,analyze}`, `/ai/compare`, and rule-based audits below.
-5. **AI log:** `GET /ai/executions` lists every AI run with model, prompt version, latency, and tokens.
-6. **Configure an audit:** copy a template from `GET /audit/templates` into `POST /audit/configs`. Each `PUT /audit/configs/{id}` saves a new version.
-7. **Run the audit:** `POST /audit/runs` with `documentId` and `configId` returns findings, rule results, and an outcome.
-8. **Review:** `PATCH /audit/runs/{id}/findings/{findingId}` to confirm, dismiss, or resolve a finding. `GET /audit/runs?documentId={id}` lists the history.
 
 ```bash
 API=http://localhost:3001/api/v1
@@ -167,21 +160,6 @@ curl -X POST -H "$KEY" -H "Content-Type: application/json" \
 | `GET` | `/jobs` | List jobs (filter by `status`, `documentId`; paginated) |
 | `GET` | `/jobs/:id` | Get job status, attempts, and last error |
 | `POST` | `/jobs/:id/retry` | Retry a failed job (`202`) |
-| `POST` | `/ai/documents/:id/{classify,extract,summarize,qa,analyze}` | Run an AI operation on a completed document |
-| `POST` | `/ai/compare` | Compare 2–5 completed documents |
-| `GET` | `/ai/executions` | List AI runs with model, prompt version, tokens, and status |
-| `GET` | `/audit/templates` | Built-in audit config templates |
-| `GET` / `POST` | `/audit/configs` | List or create audit configs |
-| `GET` / `PUT` / `DELETE` | `/audit/configs/:id` | Read, update (new version), or delete a config |
-| `GET` | `/audit/configs/:id/versions` | Config version history |
-| `POST` / `GET` | `/audit/runs` | Run an audit, or list audit history (filter by `documentId`, `configId`) |
-| `GET` | `/audit/runs/:id` | One audit run with findings and summary |
-| `PATCH` | `/audit/runs/:id/findings/:findingId` | Review a finding (`confirmed`, `dismissed`, `resolved`, `open`) |
-| `GET` | `/agents/workflows` | List built-in agent workflows |
-| `POST` / `GET` | `/agents/runs` | Start an agent workflow run, or list runs (`?documentId=...`) |
-| `GET` | `/agents/runs/:runId` | Get an agent run with step and tool-call traces |
-| `POST` | `/agents/runs/:runId/approve` | Approve or reject a run paused at a human checkpoint |
-| `POST` | `/agents/runs/:runId/cancel` | Cancel an active agent run |
 | `GET` | `/me` | Inspect the current API key's identity and scopes |
 | `GET` / `POST` | `/developer/keys` | List or create scoped API keys (admin) |
 | `DELETE` / `POST` | `/developer/keys/:id` · `/:id/rotate` | Revoke or rotate an API key (admin) |

@@ -5,14 +5,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "dev": "tsx watch src/main.ts"
+    "dev": "tsx watch src/main.ts",
+    "db:drop-legacy": "tsx src/scripts/drop-legacy-collections.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
     "mcp-server": "*",
-    "agent-engine": "*",
     "ai-engine": "*",
-    "audit-engine": "*",
     "cors": "^2.8.5",
     "document-engine": "*",
     "dotenv": "^16.4.7",

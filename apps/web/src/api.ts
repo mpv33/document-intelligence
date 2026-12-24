@@ -2,15 +2,8 @@ import type {
   AiAuditFinding,
   AiAuditRun,
   AiAuditTemplate,
-  AiResult,
   ApiSuccess,
-  AuditConfig,
-  AuditConfigInput,
-  AuditReviewStatus,
-  AuditRun,
-  AuditTemplate,
   DocumentRecord,
-  ExtractionFieldSchema,
   FieldRun,
   JobRecord,
   NormalizedDocument,
@@ -156,30 +149,6 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return parseResponse<T>(response);
 }
 
-export function aiSummarize(id: string, focus?: string): Promise<AiResult<unknown>> {
-  return postJson(`/ai/documents/${id}/summarize`, focus ? { focus } : {});
-}
-
-export function aiClassify(id: string, candidateLabels?: string[]): Promise<AiResult<unknown>> {
-  return postJson(`/ai/documents/${id}/classify`, candidateLabels?.length ? { candidateLabels } : {});
-}
-
-export function aiQa(id: string, question: string): Promise<AiResult<unknown>> {
-  return postJson(`/ai/documents/${id}/qa`, { question });
-}
-
-export function aiAnalyze(id: string, instructions?: string): Promise<AiResult<unknown>> {
-  return postJson(`/ai/documents/${id}/analyze`, instructions ? { instructions } : {});
-}
-
-export function aiExtract(id: string, schema: ExtractionFieldSchema[]): Promise<AiResult<unknown>> {
-  return postJson(`/ai/documents/${id}/extract`, { schema });
-}
-
-export function aiCompare(documentIds: string[], focus?: string): Promise<AiResult<unknown>> {
-  return postJson('/ai/compare', { documentIds, ...(focus ? { focus } : {}) });
-}
-
 async function sendJson<T>(method: 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
   const response = await apiFetch(apiPath(path), {
     method,
@@ -188,66 +157,6 @@ async function sendJson<T>(method: 'PUT' | 'PATCH', path: string, body: unknown)
   });
   return parseResponse<T>(response);
 }
-
-export async function listAuditTemplates(): Promise<AuditTemplate[]> {
-  return parseResponse<AuditTemplate[]>(await apiFetch(apiPath('/audit/templates')));
-}
-
-export async function listAuditConfigs(): Promise<AuditConfig[]> {
-  return parseResponse<AuditConfig[]>(await apiFetch(apiPath('/audit/configs?limit=200')));
-}
-
-export function createAuditConfig(input: unknown): Promise<AuditConfig> {
-  return postJson('/audit/configs', input);
-}
-
-export function updateAuditConfig(id: string, input: AuditConfigInput, expectedVersion: number): Promise<AuditConfig> {
-  return sendJson('PUT', `/audit/configs/${id}`, { ...input, expectedVersion });
-}
-
-export function runAudit(documentId: string, configId: string, skipAi: boolean): Promise<AuditRun> {
-  return postJson('/audit/runs', { documentId, configId, skipAi });
-}
-
-export async function deleteAuditConfig(id: string): Promise<void> {
-  await parseResponse(await apiFetch(apiPath(`/audit/configs/${encodeURIComponent(id)}`), { method: 'DELETE' }));
-}
-
-export async function listAuditRuns(documentId: string): Promise<AuditRun[]> {
-  return parseResponse<AuditRun[]>(await apiFetch(apiPath(`/audit/runs?documentId=${encodeURIComponent(documentId)}&limit=20`)));
-}
-
-export function reviewAuditFinding(
-  runId: string,
-  findingId: string,
-  review: { status: AuditReviewStatus; reviewer?: string; note?: string },
-): Promise<AuditRun> {
-  return sendJson('PATCH', `/audit/runs/${runId}/findings/${encodeURIComponent(findingId)}`, review);
-}
-
-export async function listAgentWorkflows(): Promise<import('./types').AgentWorkflowDefinition[]> {
-  return parseResponse(await apiFetch(apiPath('/agents/workflows')));
-}
-
-export async function listAgentRuns(documentId: string): Promise<import('./types').AgentWorkflowRun[]> {
-  return parseResponse(await apiFetch(apiPath(`/agents/runs?documentId=${encodeURIComponent(documentId)}`)));
-}
-
-export function startAgentRun(documentId: string, workflowId: string): Promise<import('./types').AgentWorkflowRun> {
-  return postJson('/agents/runs', { documentId, workflowId });
-}
-
-export function approveAgentRun(
-  runId: string,
-  payload: { approved: boolean; reviewer?: string; note?: string },
-): Promise<import('./types').AgentWorkflowRun> {
-  return postJson(`/agents/runs/${encodeURIComponent(runId)}/approve`, payload);
-}
-
-export function cancelAgentRun(runId: string): Promise<import('./types').AgentWorkflowRun> {
-  return postJson(`/agents/runs/${encodeURIComponent(runId)}/cancel`, {});
-}
-
 
 // Custom fields by prompt
 

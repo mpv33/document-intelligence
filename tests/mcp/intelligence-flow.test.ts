@@ -81,15 +81,13 @@ describe('Custom fields and AI audit through the SDK and MCP', () => {
     await repo.create(processedDoc());
     documents = new DocumentsService(repo, new InMemoryFileStorage(), new InMemoryJobRepository(), { retryBaseMs: 0 });
     webhooks = new WebhookService(new InMemoryWebhookRepository(), { maxAttempts: 1, retryBaseMs: 1, timeoutMs: 1000, allowPrivateNetworks: true });
-    const ai = new AiService(documents, new InMemoryAiExecutions(), new AiEngine(new MockAiProvider(), { retryBaseMs: 0 }));
+    const ai = new AiService(new InMemoryAiExecutions(), new AiEngine(new MockAiProvider(), { retryBaseMs: 0 }));
     const keys = new ApiKeyService(new InMemoryApiKeyRepository());
     writeKey = (await keys.create({ name: 'flow', scopes: ['read', 'write'] }, { orgId: 'org_flow' })).key;
 
     const app = createApp(
       documents,
       ai,
-      undefined,
-      undefined,
       { keys, webhooks, limiter: new FixedWindowRateLimiter(10_000), authEnabled: true, adminToken: 'flow-admin' },
       {
         fields: new FieldsService(documents, ai, new InMemoryFieldRunRepository()),

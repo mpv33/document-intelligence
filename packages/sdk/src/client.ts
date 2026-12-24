@@ -1,13 +1,10 @@
 import type {
-  AgentWorkflowDefinition,
   AiAuditFindingReview,
   AiAuditRun,
   AiAuditTemplate,
-  AgentWorkflowRun,
   ApiKeyRecord,
   ApiKeyScope,
   ApiKeyUsage,
-  AuditRun,
   CreatedApiKey,
   CreatedWebhookEndpoint,
   DocumentRecord,
@@ -26,7 +23,7 @@ import { DocumentIntelligenceError } from './errors';
 export interface ClientOptions {
   /** API root, e.g. `https://di.example.com/api/v1`. */
   baseUrl: string;
-  /** API key (`dik_live_…`) for document, AI, audit, agent, and webhook calls. */
+  /** API key (`dik_live_…`) for document, custom field, audit, and webhook calls. */
   apiKey?: string;
   /** Operator admin token for `developer.keys` and `developer.usage`. */
   adminToken?: string;
@@ -71,10 +68,7 @@ export class DocumentIntelligenceClient {
 
   readonly documents: DocumentsApi;
   readonly jobs: JobsApi;
-  readonly ai: AiApi;
-  readonly audit: AuditApi;
   readonly audits: AuditsApi;
-  readonly agents: AgentsApi;
   readonly webhooks: WebhooksApi;
   readonly developer: DeveloperApi;
 
@@ -83,10 +77,7 @@ export class DocumentIntelligenceClient {
     this.fetchImpl = options.fetch ?? fetch;
     this.documents = new DocumentsApi(this);
     this.jobs = new JobsApi(this);
-    this.ai = new AiApi(this);
-    this.audit = new AuditApi(this);
     this.audits = new AuditsApi(this);
-    this.agents = new AgentsApi(this);
     this.webhooks = new WebhooksApi(this);
     this.developer = new DeveloperApi(this);
   }
@@ -265,63 +256,6 @@ export class JobsApi extends Resource {
   }
 }
 
-export class AiApi extends Resource {
-  classify(documentId: string, body: { candidateLabels?: string[]; model?: string } = {}): Promise<unknown> {
-    return this.post(documentId, 'classify', body);
-  }
-
-  extract(documentId: string, body: { schema: Array<{ name: string; type: string; description?: string; required?: boolean }>; model?: string }): Promise<unknown> {
-    return this.post(documentId, 'extract', body);
-  }
-
-  summarize(documentId: string, body: { focus?: string; model?: string } = {}): Promise<unknown> {
-    return this.post(documentId, 'summarize', body);
-  }
-
-  qa(documentId: string, body: { question: string; model?: string }): Promise<unknown> {
-    return this.post(documentId, 'qa', body);
-  }
-
-  analyze(documentId: string, body: { instructions?: string; model?: string } = {}): Promise<unknown> {
-    return this.post(documentId, 'analyze', body);
-  }
-
-  compare(body: { documentIds: string[]; focus?: string; model?: string }): Promise<unknown> {
-    return this.client.request('/ai/compare', { method: 'POST', body });
-  }
-
-  private post(documentId: string, operation: string, body: unknown): Promise<unknown> {
-    return this.client.request(`/ai/documents/${encodeURIComponent(documentId)}/${operation}`, { method: 'POST', body });
-  }
-}
-
-export class AuditApi extends Resource {
-  templates(): Promise<unknown[]> {
-    return this.client.request('/audit/templates');
-  }
-
-  listConfigs(query: { limit?: number; offset?: number } = {}): Promise<unknown[]> {
-    return this.client.request('/audit/configs', { query });
-  }
-
-  createConfig(body: unknown): Promise<unknown> {
-    return this.client.request('/audit/configs', { method: 'POST', body });
-  }
-
-  /** Runs a versioned audit config against a processed document. */
-  run(body: { documentId: string; configId: string; configVersion?: number; fields?: Record<string, unknown>; skipAi?: boolean }): Promise<AuditRun> {
-    return this.client.request<AuditRun>('/audit/runs', { method: 'POST', body });
-  }
-
-  getRun(id: string): Promise<AuditRun> {
-    return this.client.request<AuditRun>(`/audit/runs/${encodeURIComponent(id)}`);
-  }
-
-  reviewFinding(runId: string, findingId: string, body: { status: 'open' | 'confirmed' | 'dismissed' | 'resolved'; reviewer?: string; note?: string }): Promise<unknown> {
-    return this.client.request(`/audit/runs/${encodeURIComponent(runId)}/findings/${encodeURIComponent(findingId)}`, { method: 'PATCH', body });
-  }
-}
-
 /** AI-powered audits from plain-language instructions. */
 export class AuditsApi extends Resource {
   /** Runs an audit. Pass `instructions`, a starter `templateId`, or both (instructions win). */
@@ -356,47 +290,6 @@ export class AuditsApi extends Resource {
   /** Starter instructions: invoice, contract, document quality. */
   templates(): Promise<AiAuditTemplate[]> {
     return this.client.request<AiAuditTemplate[]>('/audit-templates');
-  }
-}
-
-export class AgentsApi extends Resource {
-  workflows(): Promise<AgentWorkflowDefinition[]> {
-    return this.client.request('/agents/workflows');
-  }
-
-  start(body: { documentId: string; workflowId: string; auditConfigId?: string; extractionSchema?: unknown[] }): Promise<AgentWorkflowRun> {
-    return this.client.request<AgentWorkflowRun>('/agents/runs', { method: 'POST', body });
-  }
-
-  get(runId: string): Promise<AgentWorkflowRun> {
-    return this.client.request<AgentWorkflowRun>(`/agents/runs/${encodeURIComponent(runId)}`);
-  }
-
-  list(query: { documentId?: string } = {}): Promise<AgentWorkflowRun[]> {
-    return this.client.request<AgentWorkflowRun[]>('/agents/runs', { query });
-  }
-
-  /** Approves or rejects a run paused at a human checkpoint. */
-  approve(runId: string, body: { approved: boolean; reviewer?: string; note?: string }): Promise<AgentWorkflowRun> {
-    return this.client.request<AgentWorkflowRun>(`/agents/runs/${encodeURIComponent(runId)}/approve`, { method: 'POST', body });
-  }
-
-  cancel(runId: string): Promise<AgentWorkflowRun> {
-    return this.client.request<AgentWorkflowRun>(`/agents/runs/${encodeURIComponent(runId)}/cancel`, { method: 'POST' });
-  }
-
-  /** Polls until the run finishes, fails, is cancelled, or pauses for approval. */
-  async waitForRun(runId: string, options: WaitOptions = {}): Promise<AgentWorkflowRun> {
-    const deadline = Date.now() + (options.timeoutMs ?? 300_000);
-    const interval = options.intervalMs ?? 1000;
-    for (;;) {
-      const run = await this.get(runId);
-      if (['completed', 'failed', 'cancelled', 'waiting_approval'].includes(run.status)) return run;
-      if (Date.now() >= deadline) {
-        throw new DocumentIntelligenceError(`Agent run ${runId} is still ${run.status} after the timeout.`, 408, 'WAIT_TIMEOUT');
-      }
-      await sleep(interval);
-    }
   }
 }
 

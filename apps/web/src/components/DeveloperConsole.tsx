@@ -58,10 +58,6 @@ const KEY_PRESETS: Array<{ label: string; name: string; scopes: ApiKeyScope[] }>
 const EVENT_HINT: Record<PlatformEventType, string> = {
   'document.processed': 'Extraction finished',
   'document.failed': 'Processing failed',
-  'audit.completed': 'Audit run finished',
-  'agent.run.waiting_approval': 'Run paused for a reviewer',
-  'agent.run.completed': 'Agent run finished',
-  'agent.run.failed': 'Agent run failed',
   'webhook.test': 'Manual test delivery',
 };
 

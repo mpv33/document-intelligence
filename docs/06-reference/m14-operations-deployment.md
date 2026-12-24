@@ -14,31 +14,28 @@
 | `npm run setup` | Install and build packages |
 | `npm run dev` | Run API (:3001) and web (:5173) |
 | `npm run dev:api` / `dev:web` | Run one side only |
-| `npm test` | Run all tests (186) |
+| `npm test` | Run all tests (143) |
 | `npm run build` | Build packages, API, web |
+| `npm run db:drop-legacy -w api` | Lists the collections left by the removed `/audit` and `/agents` modules (`AuditConfig`, `AuditConfigVersion`, `AuditRun`, `agent_runs`) with document counts. Add `-- --confirm` to drop them. |
 
 | Test file | Covers |
 |---|---|
 | `tests/document-engine.test.ts` | End-to-end engine: text PDF, DOCX tables, OCR, unsupported file |
 | `tests/api/documents.api.test.ts` | Document routes: upload, result, 404/409, delete, file serving, verify, dedupe |
 | `tests/api/jobs.api.test.ts` | Jobs: success, retry with backoff, max attempts, manual retry, missing original, reprocess, 409s, validation, pagination, delete cleanup, OpenAPI |
-| `tests/api/ai.api.test.ts` | AI routes: all operations, 400/404/409, provider failure returns 502 and logs the run, OpenAPI paths |
 | `tests/unit/mime.test.ts` | Magic bytes, extension fallback |
 | `tests/unit/layout.test.ts` | Block types, table detection, DOCX tables |
 | `tests/unit/evidence.test.ts` | `ev_` IDs, page lookup, bbox union |
 | `tests/unit/normalization.test.ts` | `deriveStatus`, text joining, normalization |
-| `tests/unit/ai-engine.test.ts` | AI engine: all six operations on the mock, evidence filtering, retries, non-retryable failure |
-| `tests/unit/ai-eval.test.ts` | Evaluation cases: classification accuracy on fixtures, fact vs. inference, evidence grounding |
-| `tests/unit/audit-engine.test.ts` | Audit engine: value parsing, config validation, templates, every rule type, conditions, evidence links, reproducibility, AI findings, error → `incomplete`, review, rule versioning |
-| `tests/api/audit.api.test.ts` | Audit routes: templates, config create/update/versions/conflict, runs with AI, deterministic runs, pinned versions, review and history, 404/409, runs kept after config delete, AI provider failure → `incomplete`, OpenAPI paths |
-| `tests/unit/agent-engine.test.ts` | Agent engine: sequential/parallel steps, retries, approval checkpoint pause/resume, rejection, cancellation |
+| `tests/unit/ai-quota.test.ts` | Daily AI quota per organization (`429 AI_QUOTA_EXCEEDED`, reset time, other orgs and super admin unaffected, `0` disables), provider errors return the code without the provider message |
+| `tests/unit/ai-engine.test.ts` | AI engine: suggestions on the mock provider, retries on transient provider errors and invalid JSON, non-retryable failure |
 | `tests/unit/webhook-engine.test.ts` | Webhook engine: HMAC signing/verification, tamper/secret/replay rejection, SSRF URL policy |
 | `tests/api/developer.api.test.ts` | Developer platform: API key auth, scopes, rotation, revocation, usage metering, rate limiting (`429`), signed webhook delivery & retries |
 | `tests/sdk/sdk.test.ts` | SDK end-to-end against live API: upload, `waitForDocument`, error handling, retries, key rotation, signed webhook receipt |
 | `tests/mcp/mcp.test.ts` | MCP server over in-memory transport: tool listing, read-only mode, scope enforcement, upload & read |
 | `tests/mcp/intelligence-flow.test.ts` | Custom fields and AI audit through the SDK (`documents.fields`, `audits.*`) and the MCP tools `extract_fields`, `run_audit`, `get_audit` |
-| `tests/unit/prompt-fields-audit.test.ts` | Custom fields: prompt interpretation, answers with evidence, null reasons, type coercion, retries, prompt fencing, context trimming. AI audit: code-computed totals and dates, outcome rules |
-| `tests/api/intelligence.api.test.ts` | Fields, audits, review, templates and saved prompts over HTTP; scopes; 409 while processing; organization isolation for runs, documents and jobs; OpenAPI paths |
+| `tests/unit/prompt-fields-audit.test.ts` | Custom fields: prompt interpretation, answers with evidence, null reasons, type coercion, retries, prompt and document-hint fencing, `maxTokens` cap, context trimming. AI audit: code-computed totals and dates, outcome rules |
+| `tests/api/intelligence.api.test.ts` | Fields, audits, review, templates and saved prompts over HTTP; scopes; 409 while processing; organization isolation for runs, documents and jobs; suggestions need `write`; field reviews reject inherited names like `constructor` and oversized edits; removed `/ai`, `/audit`, `/agents` routes return 404; OpenAPI paths |
 
 API tests use in-memory repositories and storage, so they need no database. `FlakyFileStorage` simulates storage outages for retry tests. Fixtures are generated in memory (`tests/helpers.ts`).
 
@@ -61,6 +58,8 @@ Only secrets come from the environment (`MONGO_URI`, optional `OPENAI_API_KEY`).
 | `openaiApiKey` | `OPENAI_API_KEY` (optional) | Unset → `MockAiProvider`; set → `OpenAiAgentsProvider` |
 | `aiModel` | `config/index.ts` | `gpt-4o-mini` |
 | `aiMaxRetries` | `config/index.ts` | `2` |
+| `aiMaxOutputTokens` | `config/index.ts` | `4096` (sent as `maxTokens` on every model call) |
+| `aiDailyCallLimitPerOrg` | `config/index.ts` | `300` model calls per organization per UTC day (`0` disables) |
 | `authEnabled` | `config/index.ts` | `true` (every `/api/v1/*` route except health, docs, and auth requires an API key or sign-in) |
 | `platformSuperAdminKey` | `PLATFORM_SUPER_ADMIN_KEY` (`.env`) | `''` (unset disables `/api/v1/admin/*` and the Platform admin tab) |
 | `jwtSecret` | derived from `PLATFORM_SUPER_ADMIN_KEY` | `di-local-dev-jwt-secret` when the key is unset |

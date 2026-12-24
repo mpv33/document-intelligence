@@ -105,7 +105,7 @@ describe('Custom fields and AI audit API', () => {
 
     documents = new DocumentsService(repo, new InMemoryFileStorage(), new InMemoryJobRepository(), { retryBaseMs: 0 });
     executions = new InMemoryAiExecutions();
-    const ai = new AiService(documents, executions, new AiEngine(new MockAiProvider(), { retryBaseMs: 0 }));
+    const ai = new AiService(executions, new AiEngine(new MockAiProvider(), { retryBaseMs: 0 }));
     const keys = new ApiKeyService(new InMemoryApiKeyRepository());
     webhooks = new WebhookService(new InMemoryWebhookRepository(), { maxAttempts: 1, retryBaseMs: 0, timeoutMs: 1000, allowPrivateNetworks: false });
 
@@ -116,8 +116,6 @@ describe('Custom fields and AI audit API', () => {
     const app = createApp(
       documents,
       ai,
-      undefined,
-      undefined,
       { keys, webhooks, limiter: new FixedWindowRateLimiter(10_000), authEnabled: true, adminToken: 'admin-token' },
       {
         fields: new FieldsService(documents, ai, new InMemoryFieldRunRepository()),
@@ -178,6 +176,33 @@ describe('Custom fields and AI audit API', () => {
     const readOnly = await call('aRead', 'POST', '/documents/doc_a/fields', { prompt: 'vendor' });
     expect(readOnly.status).toBe(403);
     expect(readOnly.body.error?.code).toBe('INSUFFICIENT_SCOPE');
+  });
+
+  it('requires the write scope for suggestions, since they can start a model call', async () => {
+    const readOnly = await call('aRead', 'GET', '/documents/doc_a/suggestions');
+    expect(readOnly.status).toBe(403);
+    expect(readOnly.body.error?.code).toBe('INSUFFICIENT_SCOPE');
+    expect((await call('aWrite', 'GET', '/documents/doc_a/suggestions')).status).toBe(200);
+  });
+
+  it('rejects reviews of unknown or inherited field names and oversized edits', async () => {
+    const { body } = await call<FieldRun>('aWrite', 'POST', '/documents/doc_a/fields', { prompt: 'vendor' });
+    const runId = body.data.id;
+    for (const name of ['constructor', '__proto__', 'toString', 'missingField']) {
+      const res = await call('aWrite', 'PATCH', `/documents/doc_a/fields/${runId}/values/${name}`, { status: 'approved' });
+      expect(res.status).toBe(404);
+    }
+    const tooLong = await call('aWrite', 'PATCH', `/documents/doc_a/fields/${runId}/values/vendor`, {
+      status: 'edited',
+      editedValue: 'x'.repeat(10_001),
+    });
+    expect(tooLong.status).toBe(400);
+    const edited = await call<FieldRun>('aWrite', 'PATCH', `/documents/doc_a/fields/${runId}/values/vendor`, {
+      status: 'edited',
+      editedValue: 'Northwind',
+    });
+    expect(edited.status).toBe(200);
+    expect(edited.body.data.values.vendor?.value).toBe('Northwind');
   });
 
   it('returns the current status while a document is still processing', async () => {
@@ -257,6 +282,20 @@ describe('Custom fields and AI audit API', () => {
     expect(unscopedJobs.body.error?.code).toBe('DOCUMENT_ID_REQUIRED');
 
     expect((await call('aRead', 'GET', '/documents/doc_a')).status).toBe(200);
+  });
+
+  it('does not mount the removed /ai, /audit and /agents routes', async () => {
+    for (const [method, path] of [
+      ['POST', '/ai/documents/doc_a/summarize'],
+      ['GET', '/ai/executions'],
+      ['GET', '/audit/configs'],
+      ['POST', '/audit/runs'],
+      ['GET', '/agents/workflows'],
+    ] as const) {
+      const res = await call('bWrite', method, path, method === 'POST' ? { documentId: 'doc_a' } : undefined);
+      expect(res.status).toBe(404);
+      expect(res.body.error?.code).toBe('ROUTE_NOT_FOUND');
+    }
   });
 
   it('saves prompts per organization', async () => {

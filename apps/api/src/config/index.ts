@@ -51,6 +51,15 @@ export const apiConfig = {
   /** Retries on transient provider errors or schema validation failures. */
   aiMaxRetries: 2,
 
+  /** Most tokens the model may generate in one call. */
+  aiMaxOutputTokens: 4_096,
+
+  /**
+   * Model calls each organization may start per UTC day (custom fields and AI audit cost 2, suggestions 1;
+   * retries are free). 0 disables the quota. The platform super admin token is not limited.
+   */
+  aiDailyCallLimitPerOrg: 300,
+
   /**
    * When true, every /api/v1 route except health and docs requires a valid API key with the
    * right scope. Off by default so the built-in workspace keeps working without keys.

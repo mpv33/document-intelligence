@@ -14,7 +14,7 @@ export const systemPaths = {
               type: 'object',
               properties: {
                 status: { type: 'string', example: 'ok' },
-                milestone: { type: 'string', example: 'configurable-audit-engine' },
+                milestone: { type: 'string', example: 'developer-platform' },
                 maxSizeBytes: { type: 'integer', example: 5242880 },
                 ai: {
                   type: 'object',

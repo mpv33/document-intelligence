@@ -8,6 +8,8 @@ import type { DocumentsService } from '../documents/documents.service';
 import { requireExtractedDocument } from '../documents/require-document';
 import type { FieldRunRepository } from './field-run.repository';
 
+const MAX_CACHED_SUGGESTIONS = 500;
+
 export class FieldsService {
   private readonly suggestionCache = new Map<string, DocumentSuggestions>();
 
@@ -20,7 +22,7 @@ export class FieldsService {
   async run(documentId: string, prompt: string, caller: Caller): Promise<FieldRun> {
     const { record, result } = await requireExtractedDocument(this.documents, documentId, caller.orgId);
     const startedAt = Date.now();
-    const output = await this.ai.promptFields(result, prompt);
+    const output = await this.ai.promptFields(result, prompt, caller.orgId);
     const last = output.executions.at(-1);
 
     return this.runs.create({
@@ -59,10 +61,10 @@ export class FieldsService {
     const run = await this.runs.get(runId);
     if (!run || run.documentId !== record.id) throw notFound('Field run not found.');
 
-    const existing = run.values[fieldName];
-    if (!existing && !run.fields.some((f) => f.name === fieldName)) {
+    if (!run.fields.some((f) => f.name === fieldName)) {
       throw notFound(`Field "${fieldName}" not found in run.`);
     }
+    const existing = Object.hasOwn(run.values, fieldName) ? run.values[fieldName] : undefined;
 
     const base: PromptFieldValue = existing ?? { value: null, evidenceIds: [] };
     const updated: PromptFieldValue = {
@@ -88,9 +90,13 @@ export class FieldsService {
     const { record, result } = await requireExtractedDocument(this.documents, documentId, caller.orgId);
     const cacheKey = `${record.id}:${record.updatedAt}`;
     const cached = this.suggestionCache.get(cacheKey);
-    if (cached) return cached;
+    if (cached) {
+      this.suggestionCache.delete(cacheKey);
+      this.suggestionCache.set(cacheKey, cached);
+      return cached;
+    }
 
-    const output = await this.ai.suggest(result);
+    const output = await this.ai.suggest(result, caller.orgId);
     const suggestions: DocumentSuggestions = {
       documentId: record.id,
       documentType: output.documentType,
@@ -103,6 +109,10 @@ export class FieldsService {
       generatedAt: output.execution.createdAt,
     };
     this.suggestionCache.set(cacheKey, suggestions);
+    if (this.suggestionCache.size > MAX_CACHED_SUGGESTIONS) {
+      const oldest = this.suggestionCache.keys().next().value;
+      if (oldest !== undefined) this.suggestionCache.delete(oldest);
+    }
     return suggestions;
   }
 }

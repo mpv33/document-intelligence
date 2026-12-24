@@ -25,7 +25,7 @@ One sentence version: **the browser, the SDK, and MCP all call the same REST API
 | `packages/sdk` | Typed TypeScript client (`document-intelligence-sdk`). |
 | `packages/shared-types` | TypeScript types shared by every package (the contracts). |
 | `packages/webhook-engine` | HMAC webhook signing/verification and SSRF URL policy. |
-| `packages/evidence-engine`, `audit-engine`, `agent-engine` | Evidence helpers; older rule-based audit and agent workflows (out of current scope, still in code). |
+| `packages/evidence-engine` | Evidence ID helpers shared by the document and AI engines. |
 
 **Why split into packages?** The engines are pure libraries: they don't know about Express or MongoDB. That makes them easy to unit test and reusable from the API, the SDK tests, or a future worker service.
 
@@ -176,7 +176,7 @@ flowchart LR
 3. Create the `EventBus` and subscribe the `WebhookService` to it.
 4. Create services and pass their dependencies in through constructors:
    - `DocumentsService(documentRepo, GridFsFileStorage, jobRepo, { events: bus })`
-   - `AiService(documents, aiExecutionRepo)`
+   - `AiService(aiExecutionRepo)`
    - `FieldsService(documents, ai, fieldRunRepo)`, `AiAuditService(documents, ai, aiAuditRunRepo)`
    - `ApiKeyService`, `AccountService(accountRepo, jwtSecret)`, `FixedWindowRateLimiter(120/min)`
 
@@ -197,7 +197,6 @@ developer + webhooks routers       → /developer/*, /me, /webhooks/*
 ALL /mcp                           → hosted MCP endpoint
 fields, ai-audits, saved-prompts   → the core intelligence routes
 /documents, /jobs                  → upload, results, processing jobs
-/ai, /audit, /agents               → older routes, still mounted
 notFoundHandler, errorHandler      → consistent error JSON
 ```
 
@@ -445,9 +444,7 @@ Express 5 API (apps/api)
    │        ├── mcp        hosted MCP endpoint ALL /mcp (Streamable HTTP)                                  M10
    │        ├── developer  /developer/* & /me: API keys and usage (collections "api_keys", "api_key_usage")
    │        ├── webhooks   /webhooks/*: signed delivery with retries (collections "webhook_endpoints", "webhook_deliveries")
-   │        ├── ai         legacy /ai/* operations and AiExecution log
-   │        ├── audit      legacy /audit/*: configs (AuditConfig, AuditConfigVersion), runs (AuditRun)
-   │        └── agents     legacy /agents/*: workflows, runs, approval (collection "agent_runs")
+   │        └── ai         AiService (no routes): wraps the AI engine for fields and audits, logs every call to "AiExecution"
    ├── engine    packages/document-engine (depends on packages/shared-types)
    │              ├── src/parsers        file-type, pdfjs-dist, mammoth, sharp
    │              ├── src/ocr            tesseract.js
@@ -456,18 +453,12 @@ Express 5 API (apps/api)
    │              └── src/normalization  NormalizedDocument, deriveStatus()
    ├── aiEngine  packages/ai-engine (depends on packages/shared-types)
    │              ├── src/providers      AiProvider, OpenAiAgentsProvider, MockAiProvider
-   │              ├── src/prompts        PROMPT_REGISTRY (versioned) + context serializer
+   │              ├── src/prompts        PROMPT_REGISTRY (versioned) + prompt builders with untrusted-input fencing
    │              ├── src/schemas        Zod v4 output schemas + evidence ID filter
    │              ├── src/raw-context.ts compact evidence-tagged JSON for prompts, 40k-char trimming
    │              ├── src/prompt-fields.ts  field naming and type coercion
    │              ├── src/ai-audit.ts    audit templates, code-computed comparisons, outcome rules
-   │              └── src/engine.ts      custom fields, AI audit, suggestions (+ legacy classify, extract, …)
-   ├── audit     packages/audit-engine (depends on packages/shared-types; no AI calls, no I/O)
-   │              ├── src/rules          field resolution, value parsing, one evaluator per rule type
-   │              ├── src/config         Zod config schema, rule versioning, templates
-   │              ├── src/engine.ts      evaluateAudit(): rules → findings → summary
-   │              └── src/summary.ts     outcome aggregation · src/review.ts  human review
-   ├── agents    packages/agent-engine (specialist roles, ToolRegistry, builtin workflows, AgentWorkflowRunner)
+   │              └── src/engine.ts      custom fields, AI audit, suggestions
    ├── webhooks  packages/webhook-engine (HMAC-SHA256 DI-Signature signing/verification, SSRF URL policy)
    ├── sdk       packages/sdk (document-intelligence-sdk: typed fetch client, retries, waitForDocument)
    └── mcp       apps/mcp-server (stdio MCP server built on the SDK; 7 tools, read-only mode; also served hosted at /api/v1/mcp)

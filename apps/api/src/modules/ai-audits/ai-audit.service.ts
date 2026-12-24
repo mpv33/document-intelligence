@@ -37,7 +37,7 @@ export class AiAuditService {
 
     const { record, result } = await requireExtractedDocument(this.documents, documentId, caller.orgId);
     const startedAt = Date.now();
-    const output = await this.ai.aiAudit(result, instructions);
+    const output = await this.ai.aiAudit(result, instructions, caller.orgId);
     const last = output.executions.at(-1);
     const now = new Date().toISOString();
 

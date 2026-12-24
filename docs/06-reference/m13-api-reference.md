@@ -32,7 +32,7 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `POST` | `/documents/:id/fields` | 201 | Body: `prompt` (≤ 2000 chars). The LLM interprets the prompt into typed fields, then answers each from the extracted JSON only. Returns `{ prompt, fields[{name,type,description}], values{name:{value, confidence, evidenceIds, reason?}}, model, promptVersion, contextTrimmed }`. Missing values are `null` with a `reason`. 409 while processing. |
 | `GET` | `/documents/:id/fields` | 200 | Previous field runs, newest first. Query: `limit` (1–100, default 20). |
 | `PATCH` | `/documents/:id/fields/:runId/values/:fieldName` | 200 | Body: `status` (`approved`, `edited`, `rejected`), optional `editedValue`, `note`. Stores the reviewer decision on that value; `edited` also replaces the value. |
-| `GET` | `/documents/:id/suggestions` | 200 | Detected document type plus tailored placeholders and clickable prompts for custom fields and AI audit. Cached per document version. 409 while processing. |
+| `GET` | `/documents/:id/suggestions` | 200 | Detected document type plus tailored placeholders and clickable prompts for custom fields and AI audit. Cached per document version. Needs the `write` scope, because a cache miss calls the model and counts toward the AI quota. 409 while processing. |
 | `GET` | `/audit-templates` | 200 | Starter audit instructions: `invoice`, `contract`, `document-quality`. |
 | `POST` | `/documents/:id/audits` | 201 | Body: `instructions` (≤ 6000 chars) and/or `templateId`. Returns checks, findings (`passed`, `failed`, `not_applicable`; severity; explanation; evidence IDs; `computed` values for arithmetic and date checks) and an outcome (`passed`, `needs_review`, `failed`). |
 | `GET` | `/documents/:id/audits` | 200 | Audit runs for a document, newest first. |
@@ -44,31 +44,6 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `GET` | `/jobs` | 200 | Newest first. Query: `limit` (1–200, default 50), `offset`, `status` (`queued`, `running`, `succeeded`, `failed`), `documentId`. Organization-scoped callers must pass a `documentId` they own (400 `DOCUMENT_ID_REQUIRED`). |
 | `GET` | `/jobs/:id` | 200 | One job: `status`, `attempts`, `maxAttempts`, `runAt`, `lastError`, timestamps |
 | `POST` | `/jobs/:id/retry` | 202 | Re-queues a `failed` job with a fresh attempt budget. 409 `JOB_NOT_FAILED` otherwise. |
-| `POST` | `/ai/documents/:id/classify` | 200 | Body (optional): `candidateLabels`, `model`. |
-| `POST` | `/ai/documents/:id/extract` | 200 | Body: `schema` (1–50 fields of `{ name, type, required? }`), optional `model`. |
-| `POST` | `/ai/documents/:id/summarize` | 200 | Body (optional): `focus`, `model`. |
-| `POST` | `/ai/documents/:id/qa` | 200 | Body: `question`, optional `model`. |
-| `POST` | `/ai/documents/:id/analyze` | 200 | Body (optional): `instructions`, `model`. |
-| `POST` | `/ai/compare` | 200 | Body: `documentIds` (2–5), optional `focus`, `model`. |
-| `GET` | `/ai/executions` | 200 | AI run log, newest first. Query: `limit`, `offset`, `documentId`, `operation`. Total in `X-Total-Count`. |
-| `GET` | `/audit/templates` | 200 | Built-in starting configs: `document-quality`, `invoice`, `contract`. |
-| `GET` | `/audit/configs` | 200 | Latest version of each config. Query: `limit`, `offset`. Total in `X-Total-Count`. |
-| `POST` | `/audit/configs` | 201 | Body: `name`, `extractionSchema`, `rules`, `thresholds`, `dateOrder?` (`auto`, `dmy`, `mdy`). Starts at version 1. |
-| `GET` | `/audit/configs/:id` | 200 | Latest version |
-| `PUT` | `/audit/configs/:id` | 200 | Full config, plus optional `expectedVersion`. Saves a new version. 409 `AUDIT_CONFIG_VERSION_CONFLICT` if `expectedVersion` is stale. |
-| `DELETE` | `/audit/configs/:id` | 200 | Deletes the config and its versions. Runs are kept. |
-| `GET` | `/audit/configs/:id/versions` | 200 | All versions, newest first |
-| `GET` | `/audit/configs/:id/versions/:version` | 200 | One version |
-| `POST` | `/audit/runs` | 201 | Body: `documentId`, `configId`, optional `configVersion`, `fields`, `skipAi`. 409 while the document is processing. |
-| `GET` | `/audit/runs` | 200 | Audit history, newest first. Query: `limit`, `offset`, `documentId`, `configId`. |
-| `GET` | `/audit/runs/:id` | 200 | One run: fields, rule results, findings, summary, history |
-| `PATCH` | `/audit/runs/:id/findings/:findingId` | 200 | Body: `status` (`open`, `confirmed`, `dismissed`, `resolved`), optional `reviewer`, `note`. Recomputes the outcome. |
-| `GET` | `/agents/workflows` | 200 | Built-in agent workflow definitions |
-| `POST` | `/agents/runs` | 201 | Body: `documentId`, `workflowId`, optional `auditConfigId`, `extractionSchema`. Runs until completion or `waiting_approval`. |
-| `GET` | `/agents/runs` | 200 | List agent runs, newest first. Query: optional `documentId`. |
-| `GET` | `/agents/runs/:runId` | 200 | One agent run with step traces and tool calls |
-| `POST` | `/agents/runs/:runId/approve` | 200 | Body: `approved` (boolean), optional `reviewer`, `note`. Resumes or rejects a `waiting_approval` run. |
-| `POST` | `/agents/runs/:runId/cancel` | 200 | Cancels a non-terminal agent run |
 | `GET` | `/me` | 200 | Returns `{ authenticated, kind, keyId, scopes }` for the current credential |
 | `GET` | `/developer/keys` | 200 | List API keys (metadata only; admin) |
 | `POST` | `/developer/keys` | 201 | Body: `name`, `scopes` (`read`, `write`, `admin`). Returns plaintext `key` once (admin). |
@@ -86,8 +61,6 @@ Base path `/api/v1`. Responses are `{ success: true, data }` or `{ success: fals
 | `GET` | `/docs` | 200 | Swagger UI for the spec |
 
 **Session cookie rules.** `di_session` is `HttpOnly`, `SameSite=Strict`, and `Secure` in production. User sessions last 7 days and super admin sessions 12 hours, with no sliding renewal. Logout and organization switching revoke the old token server-side. Cookie-authenticated writes and sign-in/sign-up/logout requests from an origin other than the API or a trusted web origin (`trustedWebOrigins` in `apps/api/src/config/index.ts`) return `403 CSRF_ORIGIN_REJECTED`.
-
-**Legacy groups.** `/ai/*`, `/audit/*` (configs and runs), and `/agents/*` are earlier modules that are still mounted and tested, though the workspace now uses custom fields (`/documents/:id/fields`) and AI audit (`/documents/:id/audits`).
 
 ## Quickstart
 
@@ -112,19 +85,18 @@ Query and body parameters are validated with Zod (`src/core/validation.ts`). A b
 |---|---|---|
 | 400 | `FILE_REQUIRED`, `UPLOAD_ERROR` | No `file` field, or bad multipart |
 | 400 | `VALIDATION_ERROR` | Query or body parameter failed validation |
-| 400 | `COMPARE_MIN_DOCUMENTS` | `/ai/compare` given fewer than two distinct document IDs |
+| 400 | `INSTRUCTIONS_REQUIRED`, `UNKNOWN_TEMPLATE` | AI audit sent without `instructions` or `templateId`, or with an unknown `templateId` |
 | 401 | `API_KEY_REQUIRED`, `AUTH_REQUIRED`, `INVALID_API_KEY`, `SUPER_ADMIN_REQUIRED` | Missing or invalid session, API key, or `X-Admin-Token` |
 | 403 | `INSUFFICIENT_SCOPE` | API key lacks the required scope (`read`, `write`, or `admin`) |
 | 404 | `NOT_FOUND`, `DOCUMENT_NOT_FOUND`, `ROUTE_NOT_FOUND` | Unknown ID or route |
 | 404 | `ORIGINAL_NOT_STORED` | Record exists but its original file is not in GridFS |
-| 404 | `AUDIT_CONFIG_NOT_FOUND`, `AUDIT_CONFIG_VERSION_NOT_FOUND`, `AUDIT_RUN_NOT_FOUND`, `FINDING_NOT_FOUND` | Unknown audit config, version, run, or finding |
-| 409 | `AUDIT_CONFIG_VERSION_CONFLICT` | Config update sent with a stale `expectedVersion`, or a concurrent update won |
 | 409 | `RESULT_NOT_READY` | Result, verify, or AI requested before processing finished |
 | 409 | `JOB_ALREADY_ACTIVE` | Reprocess or retry while a job for the document is queued or running |
 | 409 | `JOB_NOT_FAILED` | Retry requested for a job that did not fail |
 | 413 | `FILE_TOO_LARGE` | Over the 5 MB upload limit. On Vercel, bodies over 4.5 MB are rejected by Vercel before reaching the API. |
 | 429 | `RATE_LIMITED` | Exceeded per-minute rate limit; retry after `Retry-After` seconds |
-| 502 | AI error code (`OPENAI_AGENTS_HTTP_429`, `INVALID_AI_JSON`, `AI_SCHEMA_VALIDATION_FAILED`, `AI_EXECUTION_FAILED`, …) | AI provider failed after retries, or returned output that failed validation. The failed run is still logged to `AiExecution`. |
+| 429 | `AI_QUOTA_EXCEEDED` | The organization used its daily AI calls (`aiDailyCallLimitPerOrg`). `details`: `limit`, `resetsAt` (next 00:00 UTC). |
+| 502 | AI error code (`OPENAI_AGENTS_HTTP_429`, `INVALID_AI_JSON`, `AI_SCHEMA_VALIDATION_FAILED`, `AI_EXECUTION_FAILED`, …) | AI provider failed after retries, or returned output that failed validation. The response carries only the code and a generic message; the provider's message and validation issues are logged server-side and in `AiExecution`. |
 | 500 | `INTERNAL_ERROR` | Unhandled error |
 
 Engine codes (in `result.errors` / `result.warnings`): fatal `EMPTY_FILE`, `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`, `INGESTION_FAILED`, `DETECTION_FAILED`, `PARSING_FAILED`; recoverable `SCAN_DETECTION_FAILED`, `OCR_FAILED`, `LAYOUT_FAILED`, `EVIDENCE_FAILED`, `PROCESSING_FAILED`; warnings `SCANNED_PAGE_DETECTED`, `PDF_RENDER_FAILED`, `OCR_SKIPPED`.

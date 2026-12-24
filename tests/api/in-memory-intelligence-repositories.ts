@@ -1,5 +1,6 @@
 import type { AiAuditRun, AiExecutionRecord, FieldRun, SavedPrompt } from 'shared-types';
-import type { AiExecutionQuery, AiExecutionRepository } from '../../apps/api/src/modules/ai/ai-execution.repository';
+import type { AiExecutionRepository } from '../../apps/api/src/modules/ai/ai-execution.repository';
+import type { AiQuotaRepository } from '../../apps/api/src/modules/ai/ai-quota.repository';
 import type { AiAuditRunRepository } from '../../apps/api/src/modules/ai-audits/ai-audit.repository';
 import type { FieldRunRepository } from '../../apps/api/src/modules/fields/field-run.repository';
 import type { SavedPromptRepository } from '../../apps/api/src/modules/saved-prompts/saved-prompt.repository';
@@ -84,13 +85,16 @@ export class InMemoryAiExecutions implements AiExecutionRepository {
     this.records.unshift(record);
     return record;
   }
+}
 
-  async list(query: AiExecutionQuery): Promise<{ items: AiExecutionRecord[]; total: number }> {
-    const filtered = this.records.filter(
-      (record) =>
-        (!query.documentId || record.documentIds.includes(query.documentId)) &&
-        (!query.operation || record.operation === query.operation),
-    );
-    return { items: filtered.slice(query.offset, query.offset + query.limit), total: filtered.length };
+export class InMemoryAiQuotaRepository implements AiQuotaRepository {
+  readonly counts = new Map<string, number>();
+
+  async tryConsume(orgId: string, day: string, cost: number, limit: number): Promise<number | null> {
+    const key = `${orgId}:${day}`;
+    const next = (this.counts.get(key) ?? 0) + cost;
+    if (next > limit) return null;
+    this.counts.set(key, next);
+    return next;
   }
 }

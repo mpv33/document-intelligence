@@ -11,7 +11,7 @@
 
 ## The TypeScript SDK (`packages/sdk`)
 
-`new DocumentIntelligenceClient({ baseUrl, apiKey })` exposes resource groups: `documents`, `jobs`, `audits`, `developer`, `webhooks` (plus the older `ai`, `audit`, `agents`).
+`new DocumentIntelligenceClient({ baseUrl, apiKey })` exposes resource groups: `documents`, `jobs`, `audits`, `developer`, `webhooks`.
 
 How `send()` works (`src/client.ts`):
 

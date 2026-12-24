@@ -9,25 +9,12 @@ import {
   type DocumentSuggestionsResult,
   type PromptFieldsResult,
 } from 'ai-engine';
-import type {
-  AiExecutionMetadata,
-  AiExecutionRecord,
-  AiOperation,
-  AiResult,
-  AnalysisResult,
-  ClassificationResult,
-  ComparisonResult,
-  ExtractionFieldSchema,
-  ExtractionResult,
-  NormalizedDocument,
-  QaResult,
-  SummaryResult,
-} from 'shared-types';
+import type { AiExecutionMetadata, AiOperation, NormalizedDocument } from 'shared-types';
 import { apiConfig } from '../../config';
-import type { DocumentsService } from '../documents/documents.service';
 import { HttpError } from '../../core/http-error';
 import { logger } from '../../core/logger';
-import type { AiExecutionQuery, AiExecutionRepository } from './ai-execution.repository';
+import type { AiExecutionRepository } from './ai-execution.repository';
+import type { AiQuota } from './ai-quota';
 
 export function createConfiguredAiEngine(): AiEngine {
   const provider = apiConfig.openaiApiKey
@@ -45,14 +32,15 @@ export function createConfiguredAiEngine(): AiEngine {
   return new AiEngine(provider, {
     model: provider.defaultModel,
     maxRetries: apiConfig.aiMaxRetries,
+    maxOutputTokens: apiConfig.aiMaxOutputTokens,
   });
 }
 
 export class AiService {
   constructor(
-    private readonly documents: DocumentsService,
     private readonly executions: AiExecutionRepository,
     private readonly engine: AiEngine = createConfiguredAiEngine(),
+    private readonly quota?: AiQuota,
   ) {}
 
   get info(): { provider: string; model: string } {
@@ -62,100 +50,22 @@ export class AiService {
     };
   }
 
-  async listExecutions(query: AiExecutionQuery): Promise<{ items: AiExecutionRecord[]; total: number }> {
-    return this.executions.list(query);
-  }
-
-  async classify(
-    documentId: string,
-    options: { candidateLabels?: string[]; model?: string } = {},
-  ): Promise<AiResult<ClassificationResult>> {
-    const doc = await this.requireNormalizedDocument(documentId);
-    return this.runAndRecord('classify', [documentId], () => this.engine.classify(doc, options));
-  }
-
-  async extract(
-    documentId: string,
-    schema: ExtractionFieldSchema[],
-    options: { model?: string } = {},
-  ): Promise<AiResult<ExtractionResult>> {
-    const doc = await this.requireNormalizedDocument(documentId);
-    return this.runAndRecord('extract', [documentId], () => this.engine.extract(doc, schema, options));
-  }
-
-  async summarize(
-    documentId: string,
-    options: { focus?: string; model?: string } = {},
-  ): Promise<AiResult<SummaryResult>> {
-    const doc = await this.requireNormalizedDocument(documentId);
-    return this.runAndRecord('summarize', [documentId], () => this.engine.summarize(doc, options));
-  }
-
-  async qa(
-    documentId: string,
-    question: string,
-    options: { model?: string } = {},
-  ): Promise<AiResult<QaResult>> {
-    const doc = await this.requireNormalizedDocument(documentId);
-    return this.runAndRecord('qa', [documentId], () => this.engine.qa(doc, question, options));
-  }
-
-  async compare(
-    documentIds: string[],
-    options: { focus?: string; model?: string } = {},
-  ): Promise<AiResult<ComparisonResult>> {
-    const uniqueIds = Array.from(new Set(documentIds));
-    if (uniqueIds.length < 2) {
-      throw new HttpError(400, 'COMPARE_MIN_DOCUMENTS', 'At least two distinct documentIds are required.');
-    }
-    const docs = await Promise.all(uniqueIds.map((id) => this.requireNormalizedDocument(id)));
-    return this.runAndRecord('compare', uniqueIds, () => this.engine.compare(docs, options));
-  }
-
-  async analyze(
-    documentId: string,
-    options: { instructions?: string; model?: string } = {},
-  ): Promise<AiResult<AnalysisResult>> {
-    const doc = await this.requireNormalizedDocument(documentId);
-    return this.runAndRecord('analyze', [documentId], () => this.engine.analyze(doc, options));
-  }
-
-  private async requireNormalizedDocument(documentId: string): Promise<NormalizedDocument> {
-    const record = await this.documents.get(documentId);
-    if (!record) {
-      throw new HttpError(404, 'DOCUMENT_NOT_FOUND', `Document ${documentId} was not found.`);
-    }
-    if (!record.result) {
-      throw new HttpError(
-        409,
-        'RESULT_NOT_READY',
-        `Document ${documentId} is currently ${record.status} and has no normalized result yet.`,
-      );
-    }
-    return record.result;
-  }
-
   /** Custom fields by prompt: interpret the prompt, then answer from the raw extracted JSON. */
-  promptFields(doc: NormalizedDocument, prompt: string): Promise<PromptFieldsResult> {
+  async promptFields(doc: NormalizedDocument, prompt: string, orgId?: string): Promise<PromptFieldsResult> {
+    await this.quota?.consume(orgId, 2);
     return this.track('field_interpret', [doc.id], () => this.engine.extractPromptFields(doc, prompt), (r) => r.executions);
   }
 
   /** AI audit: plan a checklist from the instructions, then evaluate it against the raw extracted JSON. */
-  aiAudit(doc: NormalizedDocument, instructions: string): Promise<AiAuditResult> {
+  async aiAudit(doc: NormalizedDocument, instructions: string, orgId?: string): Promise<AiAuditResult> {
+    await this.quota?.consume(orgId, 2);
     return this.track('audit_plan', [doc.id], () => this.engine.runAudit(doc, instructions), (r) => r.executions);
   }
 
   /** Document-aware placeholders and suggestions for the Custom fields and AI audit tabs. */
-  suggest(doc: NormalizedDocument): Promise<DocumentSuggestionsResult> {
+  async suggest(doc: NormalizedDocument, orgId?: string): Promise<DocumentSuggestionsResult> {
+    await this.quota?.consume(orgId, 1);
     return this.track('suggest', [doc.id], () => this.engine.suggestForDocument(doc), (r) => [r.execution]);
-  }
-
-  private runAndRecord<T>(
-    operation: AiOperation,
-    documentIds: string[],
-    fn: () => Promise<AiResult<T>>,
-  ): Promise<AiResult<T>> {
-    return this.track(operation, documentIds, fn, (result) => [result.execution]);
   }
 
   /** Records every model call made by `fn`; on failure records one failed execution for `operation`. */
@@ -213,9 +123,16 @@ export class AiService {
         })
         .catch(() => undefined);
 
-      logger.error('ai_execution_failed', { operation, documentIds, code, message });
+      logger.error('ai_execution_failed', {
+        operation,
+        documentIds,
+        code,
+        message,
+        details: error instanceof AiEngineError ? error.details : undefined,
+      });
       if (error instanceof HttpError) throw error;
-      throw new HttpError(502, code, message, error instanceof AiEngineError ? error.details : undefined);
+      // Provider messages and validation issues stay in the server log; clients get the code only.
+      throw new HttpError(502, code, 'The AI provider could not complete this request. Try again shortly.');
     }
   }
 }

@@ -33,7 +33,7 @@ describe('MCP server', () => {
     documents = new DocumentsService(new InMemoryDocumentRepository(), new InMemoryFileStorage(), new InMemoryJobRepository(), { retryBaseMs: 0 });
     webhooks = new WebhookService(new InMemoryWebhookRepository(), { maxAttempts: 1, retryBaseMs: 1, timeoutMs: 1000, allowPrivateNetworks: true });
     const keys = new ApiKeyService(new InMemoryApiKeyRepository());
-    const app = createApp(documents, undefined, undefined, undefined, {
+    const app = createApp(documents, undefined, {
       keys,
       webhooks,
       limiter: new FixedWindowRateLimiter(10_000),

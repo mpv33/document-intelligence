@@ -48,6 +48,7 @@ Every route after the gate reads `req.principal` instead of re-checking credenti
    |---|---|
    | `/developer/*`, `/admin/*` | `admin` |
    | `/mcp` | `read` (each tool call is checked again as its own request) |
+   | `GET /documents/:id/suggestions` | `write` (a cache miss starts a paid model call) |
    | `GET` / `HEAD` | `read` |
    | anything else | `write` |
 

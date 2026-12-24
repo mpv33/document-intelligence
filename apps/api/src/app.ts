@@ -8,14 +8,9 @@ import { requestLogger } from './middleware/request-logger.middleware';
 import type { AccountService } from './modules/accounts/account.service';
 import { createAuthRouter } from './modules/accounts/auth.routes';
 import { createAdminRouter } from './modules/admin/admin.routes';
-import { createAgentsRouter } from './modules/agents/agent.routes';
-import type { AgentService } from './modules/agents/agent.service';
 import { createAiAuditRouter } from './modules/ai-audits/ai-audit.routes';
 import type { AiAuditService } from './modules/ai-audits/ai-audit.service';
-import { createAiRouter } from './modules/ai/ai.routes';
 import type { AiService } from './modules/ai/ai.service';
-import { createAuditRouter } from './modules/audit/audit.routes';
-import type { AuditService } from './modules/audit/audit.service';
 import type { ApiKeyService } from './modules/developer/api-key.service';
 import { createDeveloperRouter } from './modules/developer/developer.routes';
 import { createDocumentsRouter } from './modules/documents/documents.routes';
@@ -52,8 +47,6 @@ export interface IntelligenceServices {
 export function createApp(
   documents: DocumentsService,
   ai?: AiService,
-  audit?: AuditService,
-  agents?: AgentService,
   platform?: PlatformServices,
   intelligence?: IntelligenceServices,
 ): Express {
@@ -118,9 +111,6 @@ export function createApp(
   }
   app.use(`${API_PREFIX}/documents`, createDocumentsRouter(documents));
   app.use(`${API_PREFIX}/jobs`, createJobsRouter(documents));
-  if (ai) app.use(`${API_PREFIX}/ai`, createAiRouter(ai));
-  if (audit) app.use(`${API_PREFIX}/audit`, createAuditRouter(audit));
-  if (agents) app.use(`${API_PREFIX}/agents`, createAgentsRouter(agents));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

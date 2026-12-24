@@ -19,7 +19,7 @@ const endpointRecord = {
   properties: {
     id: { type: 'string', example: 'whk_9c1…' },
     url: { type: 'string', format: 'uri' },
-    events: { type: 'array', items: { type: 'string' }, example: ['document.processed', 'audit.completed'] },
+    events: { type: 'array', items: { type: 'string' }, example: ['document.processed', 'document.failed'] },
     active: { type: 'boolean' },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
@@ -220,7 +220,7 @@ export const developerPaths = {
               type: 'array',
               description: 'Event types to receive. Omit (or send `*`) for all events.',
               items: { type: 'string' },
-              example: ['document.processed', 'agent.run.waiting_approval'],
+              example: ['document.processed', 'document.failed'],
             },
           },
         }),

@@ -22,7 +22,8 @@ Records reference each other by ID fields (`orgId`, `documentId`, `keyId`), not 
 | `users`, `organizations`, `org_memberships`, `org_invites`, `revoked_sessions` | accounts | Unique email; unique (orgId, userId); TTL on revoked sessions |
 | `api_keys`, `api_key_usage` | developer | Unique `hash`; usage per (keyId, day) |
 | `webhook_endpoints`, `webhook_deliveries` | webhooks | Endpoint secret, delivery attempts and responses |
-| `AiExecution`, `AuditConfig`, `AuditConfigVersion`, `AuditRun`, `agent_runs` | ai, audit, agents | Older modules, still mounted |
+| `AiExecution` | ai | Write-only log of every model call: `documentIds`, `operation`, `promptName@promptVersion`, `model`, `status`, `attempts`, `usage`; indexed by `createdAt` and `documentIds` |
+| `ai_usage` | ai | Daily AI call count per organization (`_id` = `orgId:YYYY-MM-DD`, `calls`); TTL index removes days older than 35 |
 
 ## LLD · Data model (ER)
 

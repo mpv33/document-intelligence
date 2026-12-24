@@ -97,7 +97,7 @@ const SNIPPETS: Array<{ id: SnippetId; label: string; file: string; code: ReactN
     code: (
       <>
         <K>import</K> {'{ verifyWebhookSignature }'} <K>from</K> <S>'document-intelligence-sdk'</S>;{'\n\n'}
-        <C>{'// DI-Event: document.processed | document.failed | audit.completed'}</C>
+        <C>{'// DI-Event: document.processed | document.failed | webhook.test'}</C>
         {'\n'}
         <K>const</K> result = verifyWebhookSignature({'\n'}
         {'  '}webhookSecret,{'\n'}

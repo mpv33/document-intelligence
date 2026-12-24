@@ -58,7 +58,7 @@ describe('SDK against the live API', () => {
     documents.startWorker(20);
 
     const keys = new ApiKeyService(new InMemoryApiKeyRepository());
-    const app = createApp(documents, undefined, undefined, undefined, {
+    const app = createApp(documents, undefined, {
       keys,
       webhooks,
       limiter: new FixedWindowRateLimiter(10_000),

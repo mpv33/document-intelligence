@@ -61,70 +61,15 @@ describe('AiEngine', () => {
     'Invoice #101 from Acme Corp. Total amount due is $450.00 by 2026-02-01.',
     'ev_1111',
   );
-  const memoDoc = makeDoc(
-    'doc_2',
-    'memo-q1.pdf',
-    'Internal memo: Q1 engineering roadmap focuses on API reliability.',
-    'ev_2222',
-  );
 
-  it('runs classify, extract, summarize, qa, analyze, and compare with MockAiProvider', async () => {
+  it('generates document suggestions with MockAiProvider', async () => {
     const engine = new AiEngine(new MockAiProvider(), { retryBaseMs: 0 });
-
-    const classified = await engine.classify(invoiceDoc, { candidateLabels: ['invoice', 'memo'] });
-    expect(classified.data.label).toBe('invoice');
-    expect(classified.data.evidenceIds).toEqual(['ev_1111']);
-    expect(classified.execution.promptName).toBe('document-classify');
-    expect(classified.execution.promptVersion).toBe('1.0.0');
-
-    const extracted = await engine.extract(invoiceDoc, [
-      { name: 'vendor', type: 'string', required: true },
-      { name: 'total', type: 'number', required: true },
-    ]);
-    expect(extracted.data.fields.vendor?.value).toBeTruthy();
-    expect(extracted.data.fields.vendor?.kind).toBe('fact');
-    expect(extracted.data.missingRequired).toEqual([]);
-
-    const summary = await engine.summarize(invoiceDoc);
-    expect(summary.data.summary.length).toBeGreaterThan(0);
-    expect(summary.data.keyPoints.some((kp) => kp.kind === 'fact')).toBe(true);
-    expect(summary.data.keyPoints.some((kp) => kp.kind === 'inference')).toBe(true);
-
-    const qa = await engine.qa(invoiceDoc, 'What is the total?');
-    expect(qa.data.grounded).toBe(true);
-    expect(qa.data.evidenceIds).toEqual(['ev_1111']);
-
-    const analysis = await engine.analyze(invoiceDoc);
-    expect(analysis.data.findings.length).toBeGreaterThan(0);
-
-    const comparison = await engine.compare([invoiceDoc, memoDoc]);
-    expect(comparison.data.documentIds).toEqual(['doc_1', 'doc_2']);
-    expect(comparison.data.similarities.length).toBeGreaterThan(0);
-    expect(comparison.data.differences.length).toBeGreaterThan(0);
-  });
-
-  it('strips hallucinated evidenceIds that do not exist in the document', async () => {
-    const provider: AiProvider = {
-      name: 'stub',
-      defaultModel: 'stub-1',
-      async complete(): Promise<AiCompletionResponse> {
-        return {
-          provider: 'stub',
-          model: 'stub-1',
-          content: JSON.stringify({
-            label: 'invoice',
-            confidence: 0.95,
-            reasoning: 'Has invoice number.',
-            categories: [{ label: 'invoice', confidence: 0.95 }],
-            evidenceIds: ['ev_1111', 'ev_hallucinated'],
-          }),
-        };
-      },
-    };
-
-    const engine = new AiEngine(provider, { retryBaseMs: 0 });
-    const res = await engine.classify(invoiceDoc);
-    expect(res.data.evidenceIds).toEqual(['ev_1111']);
+    const res = await engine.suggestForDocument(invoiceDoc);
+    expect(res.documentType.length).toBeGreaterThan(0);
+    expect(res.fieldsSuggestions.length).toBeGreaterThan(0);
+    expect(res.auditSuggestions.length).toBeGreaterThan(0);
+    expect(res.execution.promptName).toBe('document-suggestions');
+    expect(res.execution.promptVersion).toBe('1.0.0');
   });
 
   it('retries on transient provider error and invalid JSON, then succeeds', async () => {
@@ -139,27 +84,30 @@ describe('AiEngine', () => {
         return {
           provider: 'flaky',
           model: 'flaky-1',
-          content: JSON.stringify({ summary: 'Recovered on attempt 3', keyPoints: [] }),
+          content: JSON.stringify({ fields: [{ name: 'total', type: 'number', description: 'Amount due' }] }),
         };
       },
     };
 
     const engine = new AiEngine(flakyProvider, { maxRetries: 2, retryBaseMs: 0 });
-    const res = await engine.summarize(invoiceDoc);
-    expect(res.data.summary).toBe('Recovered on attempt 3');
+    const res = await engine.interpretFields(invoiceDoc, 'total amount');
+    expect(res.data.fields.map((field) => field.name)).toEqual(['total']);
     expect(res.execution.attempts).toBe(3);
   });
 
   it('fails immediately on non-retryable provider error', async () => {
+    let calls = 0;
     const failingProvider: AiProvider = {
       name: 'fail',
       defaultModel: 'fail-1',
       async complete(): Promise<AiCompletionResponse> {
+        calls += 1;
         throw new AiProviderError('INVALID_API_KEY', 'Bad key', false, 401);
       },
     };
 
     const engine = new AiEngine(failingProvider, { maxRetries: 2, retryBaseMs: 0 });
-    await expect(engine.summarize(invoiceDoc)).rejects.toBeInstanceOf(AiEngineError);
+    await expect(engine.interpretFields(invoiceDoc, 'total amount')).rejects.toBeInstanceOf(AiEngineError);
+    expect(calls).toBe(1);
   });
 });

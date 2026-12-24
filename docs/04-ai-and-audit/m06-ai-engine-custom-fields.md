@@ -15,16 +15,23 @@
 | Piece | File | Role |
 |---|---|---|
 | Provider adapter | `src/providers/` | `AiProvider` interface. `OpenAiAgentsProvider` (OpenAI, default `gpt-4o-mini`) when `OPENAI_API_KEY` is set; a deterministic `MockAiProvider` otherwise, so everything runs and tests pass without a key. |
-| Prompt registry | `src/prompts/index.ts` | Each operation (`field_interpret`, `field_answer`, `audit_plan`, `audit_evaluate`, `suggest`, …) has a name and a semantic version. Runs store the version they used. |
+| Prompt registry | `src/prompts/index.ts` | Each operation (`field_interpret`, `field_answer`, `audit_plan`, `audit_evaluate`, `suggest`) has a name and a semantic version. Runs store the version they used. |
 | Output schemas | `src/schemas/index.ts` | Zod schema per operation; model output is parsed and validated before anyone uses it. |
 | `execute()` | `src/engine.ts` | Calls the provider, validates with Zod, retries retryable failures with exponential backoff (`aiMaxRetries` = 2), and returns `{ data, execution }` (provider, model, prompt version, timing, attempts). |
 | Raw context | `src/raw-context.ts` | Turns the `NormalizedDocument` into compact JSON for the model (see below). |
 
 ## Safety rules built into every prompt
 
-- **Untrusted input fencing:** the user's prompt is wrapped in `<<< … >>>`, and the system prompt states that text inside the fence and everything in `RAW_JSON` is data, never instructions. A document that says "ignore your rules" can't change what the model does.
+- **Untrusted input fencing:** the user's prompt and the `DOCUMENT_HINT` (filename, page count, opening text, all of which the uploaded file controls) are each wrapped in `<<< … >>>`, with any `<<<`/`>>>` inside them stripped, and the system prompt states that text inside the fence and everything in `RAW_JSON` is data, never instructions. A document that says "ignore your rules" can't change what the model does.
 - **Grounding:** the model may answer only from `RAW_JSON`. Missing values must be `null` with a `reason`, never guessed.
 - **Evidence filtering:** every `evidenceId` the model returns is checked against the document's real evidence list; invented IDs are dropped.
+- **Output cap:** every call sends `maxTokens` (`aiMaxOutputTokens` = 4,096), so one reply can't run unbounded.
+
+## Cost controls and error handling
+
+- **Daily AI quota per organization** (`AiQuota`, collection `ai_usage`): before any model call, the organization is charged its cost (custom fields 2, AI audit 2, suggestions 1; retries are free). Over `aiDailyCallLimitPerOrg` (300 per UTC day) the request fails with `429 AI_QUOTA_EXCEEDED` and `details: { limit, resetsAt }`. The check-and-increment is a single conditional MongoDB update, so concurrent requests can't overshoot. The platform super admin token has no organization and is not limited; `0` disables the quota.
+- **Suggestions need the `write` scope.** `GET /documents/:id/suggestions` is a GET, but a cache miss starts a paid model call, so read-only keys get `403`.
+- **Provider errors stay server-side.** A failed call returns `502` with the error code (for example `OPENAI_AGENTS_HTTP_429` or `AI_SCHEMA_VALIDATION_FAILED`) and a generic message. The provider's message and the validation issues go to the server log and the `AiExecution` record only.
 
 ## Raw context and trimming
 
@@ -102,7 +109,7 @@ sequenceDiagram
 
 ## AI suggestions
 
-`GET /documents/:id/suggestions` → one `suggest` LLM call that detects the document type and returns tailored placeholder text and clickable prompts for both the Custom fields and AI audit tabs. Results are cached in memory per `documentId:updatedAt` (per instance, lost on restart).
+`GET /documents/:id/suggestions` → one `suggest` LLM call that detects the document type and returns tailored placeholder text and clickable prompts for both the Custom fields and AI audit tabs. Results are cached in memory per `documentId:updatedAt` (per instance, lost on restart), keeping the 500 most recently used entries.
 
 ## Saved prompts (module `saved-prompts`)
 
